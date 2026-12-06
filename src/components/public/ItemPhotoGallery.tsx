@@ -3,12 +3,15 @@
 // Pure plain black background photo viewer with native side-by-side seek-through carousel swiping,
 // swipe-down to dismiss, and all-directional zoom with smooth movement and boundary edge grasping.
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
 import Image from "next/image";
 import { createPortal } from "react-dom";
+import { Tv2 } from "lucide-react";
 import { getOptimizedImageUrl } from "@/lib/utils";
+import { getOfflinePhotoObjectUrls } from "@/lib/offline-db";
 
 interface ItemPhotoGalleryProps {
+  itemId?: string;
   frontImage: string;
   backImage?: string | null;
   altText: string;
@@ -17,19 +20,34 @@ interface ItemPhotoGalleryProps {
   category: string;
 }
 
+const emptySubscribe = () => () => {};
+
 export default function ItemPhotoGallery({
+  itemId,
   frontImage,
   backImage,
   altText,
   category,
 }: ItemPhotoGalleryProps) {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [isOpen, setIsOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // Image loaded state for skeleton loading shimmer
+  // Image loaded & offline fallback state
   const [isFrontLoaded, setIsFrontLoaded] = useState(false);
   const [isBackLoaded, setIsBackLoaded] = useState(false);
+  const [frontError, setFrontError] = useState(false);
+  const [backError, setBackError] = useState(false);
+  const [offlinePhotos, setOfflinePhotos] = useState<{
+    frontDetailUrl?: string;
+    frontFullUrl?: string;
+    backDetailUrl?: string;
+    backFullUrl?: string;
+  }>({});
 
   // Gesture and transform states
   const [scale, setScale] = useState(1);
@@ -64,14 +82,62 @@ export default function ItemPhotoGallery({
   const isMouseDownRef = useRef(false);
   const mouseStartRef = useRef({ x: 0, y: 0 });
 
+  const isOffline = mounted && typeof navigator !== "undefined" && !navigator.onLine;
+  const frontNetworkSrc = getOptimizedImageUrl(frontImage, { width: 800, quality: "auto:good" });
+  const backNetworkSrc = backImage
+    ? getOptimizedImageUrl(backImage, { width: 800, quality: "auto:good" })
+    : "";
+
+  const effectiveFrontCardSrc =
+    (isOffline || frontError) && (offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl)
+      ? (offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl)!
+      : frontNetworkSrc;
+
+  const effectiveBackCardSrc =
+    (isOffline || backError) && (offlinePhotos.backDetailUrl || offlinePhotos.backFullUrl)
+      ? (offlinePhotos.backDetailUrl || offlinePhotos.backFullUrl)!
+      : backNetworkSrc;
+
+  const effectiveFrontZoomSrc =
+    (isOffline || frontError) && (offlinePhotos.frontFullUrl || offlinePhotos.frontDetailUrl)
+      ? (offlinePhotos.frontFullUrl || offlinePhotos.frontDetailUrl)!
+      : frontImage;
+
+  const effectiveBackZoomSrc =
+    (isOffline || backError) && (offlinePhotos.backFullUrl || offlinePhotos.backDetailUrl)
+      ? (offlinePhotos.backFullUrl || offlinePhotos.backDetailUrl)!
+      : backImage || "";
+
   const images = [
-    { url: frontImage, label: "Front" },
-    ...(backImage ? [{ url: backImage, label: "Back" }] : []),
+    { url: effectiveFrontZoomSrc, label: "Front" },
+    ...(backImage ? [{ url: effectiveBackZoomSrc, label: "Back" }] : []),
   ];
 
+  // Load locally cached photo blobs from IndexedDB for instant offline viewing
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    if (!itemId) return;
+    let active = true;
+    let cleanup = () => {};
+
+    getOfflinePhotoObjectUrls(itemId).then((res) => {
+      if (!active) {
+        res.revokeAll();
+        return;
+      }
+      cleanup = res.revokeAll;
+      setOfflinePhotos({
+        frontDetailUrl: res.frontDetailUrl,
+        frontFullUrl: res.frontFullUrl,
+        backDetailUrl: res.backDetailUrl,
+        backFullUrl: res.backFullUrl,
+      });
+    });
+
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [itemId, frontImage, backImage]);
 
   // Lock body scroll when open
   useEffect(() => {
@@ -508,7 +574,7 @@ export default function ItemPhotoGallery({
           />
         )}
         <Image
-          src={getOptimizedImageUrl(frontImage, { width: 800, quality: "auto:good" })}
+          src={effectiveFrontCardSrc}
           alt={`${altText} — front`}
           fill
           sizes="(max-width: 768px) 100vw, 55vw"
@@ -521,7 +587,35 @@ export default function ItemPhotoGallery({
           priority
           unoptimized
           onLoad={() => setIsFrontLoaded(true)}
+          onError={() => {
+            if (!frontError && (offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl)) {
+              setFrontError(true);
+            } else {
+              setFrontError(true);
+              setIsFrontLoaded(true);
+            }
+          }}
         />
+        {frontError && !offlinePhotos.frontDetailUrl && !offlinePhotos.frontFullUrl && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "6px",
+              color: "var(--color-text-muted)",
+              fontSize: "12px",
+              fontWeight: 600,
+              background: "var(--color-bg-surface)",
+            }}
+          >
+            <Tv2 size={28} strokeWidth={1.5} />
+            <span>Photo not cached offline</span>
+          </div>
+        )}
         <div style={{ position: "absolute", top: "12px", left: "12px", zIndex: 2 }}>
           <span className="badge badge-accent">{category}</span>
         </div>
@@ -555,7 +649,7 @@ export default function ItemPhotoGallery({
             />
           )}
           <Image
-            src={getOptimizedImageUrl(backImage, { width: 800, quality: "auto:good" })}
+            src={effectiveBackCardSrc}
             alt={`${altText} — back`}
             fill
             sizes="(max-width: 768px) 100vw, 55vw"
@@ -568,7 +662,35 @@ export default function ItemPhotoGallery({
             loading="lazy"
             unoptimized
             onLoad={() => setIsBackLoaded(true)}
+            onError={() => {
+              if (!backError && (offlinePhotos.backDetailUrl || offlinePhotos.backFullUrl)) {
+                setBackError(true);
+              } else {
+                setBackError(true);
+                setIsBackLoaded(true);
+              }
+            }}
           />
+          {backError && !offlinePhotos.backDetailUrl && !offlinePhotos.backFullUrl && (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                color: "var(--color-text-muted)",
+                fontSize: "12px",
+                fontWeight: 600,
+                background: "var(--color-bg-surface)",
+              }}
+            >
+              <Tv2 size={28} strokeWidth={1.5} />
+              <span>Back photo not cached offline</span>
+            </div>
+          )}
           <div
             style={{
               position: "absolute",

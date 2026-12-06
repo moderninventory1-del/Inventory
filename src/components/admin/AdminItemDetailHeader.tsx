@@ -16,6 +16,7 @@ import {
 import toast from "react-hot-toast";
 import { deleteInventoryItem } from "@/app/actions/inventory";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
+import { markAdminItemDeletedLocally } from "@/lib/offline-db";
 import SlideToDeleteModal from "@/components/admin/SlideToDeleteModal";
 import SlideToRestoreModal from "@/components/admin/SlideToRestoreModal";
 
@@ -48,10 +49,16 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
   };
 
   const handleConfirmDelete = async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("You are offline. Connect to internet to delete items.");
+      setIsDeleteModalOpen(false);
+      return;
+    }
     setIsDeleting(true);
     try {
       const result = await deleteInventoryItem(item.id);
       if (result.success) {
+        await markAdminItemDeletedLocally(item.id);
         toast.success(`Moved ${item.brand.name} ${item.modelNumber} to trash`, {
           icon: "🗑️",
           duration: 3500,

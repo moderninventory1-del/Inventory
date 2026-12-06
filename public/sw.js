@@ -1,14 +1,31 @@
 // public/sw.js
-// High-performance Service Worker for instant loading, offline caching, and native app feel
+// Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
+// Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v5";
+const CACHE_VERSION = "modern-electronics-v7";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
+const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
+const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
 const IMAGE_CACHE = `images-${CACHE_VERSION}`;
 const DATA_CACHE = `data-${CACHE_VERSION}`;
 
-// Core assets to pre-cache on install for 0ms initial launch
+const VALID_CACHES = new Set([
+  STATIC_CACHE,
+  OPENED_PAGES_CACHE,
+  OPENED_IMAGE_CACHE,
+  IMAGE_CACHE,
+  DATA_CACHE,
+]);
+
+const MAX_CACHED_IMAGES = 150;
+const MAX_OPENED_IMAGES = 40; // Up to 10 items x (front/back x detail/full)
+const MAX_OPENED_PAGES_PER_SCOPE = 10;
+const NETWORK_TIMEOUT_MS = 3500;
+
 const PRECACHE_ASSETS = [
   "/",
+  "/offline/item",
+  "/offline/admin-item",
   "/manifest.webmanifest",
   "/manifest-admin.webmanifest",
   "/icon.svg",
@@ -18,107 +35,220 @@ const PRECACHE_ASSETS = [
   "/favicon.ico",
 ];
 
-// Max items to keep in image cache to prevent storage bloat
-const MAX_CACHED_IMAGES = 120;
+function isPublicItemRoute(pathname) {
+  return /^\/item\/[^/]+$/.test(pathname);
+}
 
-async function trimCache(cacheName, maxItems) {
-  const cache = await caches.open(cacheName);
-  const keys = await cache.keys();
-  if (keys.length > maxItems) {
-    await cache.delete(keys[0]);
-    trimCache(cacheName, maxItems);
+function isAdminItemRoute(pathname) {
+  return (
+    /^\/admin\/inventory\/[^/]+$/.test(pathname) &&
+    pathname !== "/admin/inventory/new"
+  );
+}
+
+async function fetchWithTimeout(request, timeoutMs = NETWORK_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(request, { signal: controller.signal });
+    return response;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-// 1. Install: Precache shell assets immediately and take control
+async function trimCache(cacheName, maxItems) {
+  try {
+    const cache = await caches.open(cacheName);
+    const keys = await cache.keys();
+    if (keys.length > maxItems) {
+      const overflow = keys.length - maxItems;
+      for (let i = 0; i < overflow; i++) {
+        await cache.delete(keys[i]);
+      }
+    }
+  } catch {}
+}
+
+async function trimOpenedPagesForScope(scopePrefix) {
+  try {
+    const cache = await caches.open(OPENED_PAGES_CACHE);
+    const keys = await cache.keys();
+    // Group by pathname (ignoring ?__rsc=1) preserving insertion order (oldest first)
+    const orderedPathnames = [];
+    for (const req of keys) {
+      const u = new URL(req.url);
+      if (u.pathname.startsWith(scopePrefix)) {
+        if (!orderedPathnames.includes(u.pathname)) {
+          orderedPathnames.push(u.pathname);
+        }
+      }
+    }
+
+    if (orderedPathnames.length > MAX_OPENED_PAGES_PER_SCOPE) {
+      const toRemove = new Set(
+        orderedPathnames.slice(0, orderedPathnames.length - MAX_OPENED_PAGES_PER_SCOPE)
+      );
+      for (const req of keys) {
+        const u = new URL(req.url);
+        if (toRemove.has(u.pathname)) {
+          await cache.delete(req);
+        }
+      }
+    }
+  } catch {}
+}
+
+async function putOpenedPage(cacheKeyUrl, response) {
+  try {
+    const cache = await caches.open(OPENED_PAGES_CACHE);
+    // Delete & re-put so key moves to the end (most recently opened)
+    await cache.delete(cacheKeyUrl);
+    await cache.put(cacheKeyUrl, response);
+    const u = new URL(cacheKeyUrl);
+    if (isPublicItemRoute(u.pathname)) {
+      await trimOpenedPagesForScope("/item/");
+    } else if (isAdminItemRoute(u.pathname)) {
+      await trimOpenedPagesForScope("/admin/inventory/");
+    }
+  } catch {}
+}
+
+// 1. Install: Pre-cache app shell, offline item shells, icons, and manifests
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(STATIC_CACHE).then((cache) => {
-      return cache.addAll(PRECACHE_ASSETS).catch((err) => {
-        console.warn("[SW] Precache failed for some assets:", err);
-      });
+    caches.open(STATIC_CACHE).then(async (cache) => {
+      await Promise.allSettled(
+        PRECACHE_ASSETS.map(async (assetUrl) => {
+          try {
+            const res = await fetch(assetUrl, { cache: "reload" });
+            if (res && res.ok && !res.redirected) {
+              await cache.put(assetUrl, res);
+            }
+          } catch (err) {
+            console.warn("[SW] Precache skipped for:", assetUrl, err);
+          }
+        })
+      );
     })
   );
 });
 
-// 2. Activate: Purge ALL previous caches on version upgrade
+// 2. Activate: Clean up old caches and claim clients immediately
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((cacheNames) => {
-        return Promise.all(
+      .then((cacheNames) =>
+        Promise.all(
           cacheNames.map((name) => {
-            if (
-              name !== STATIC_CACHE &&
-              name !== IMAGE_CACHE &&
-              name !== DATA_CACHE
-            ) {
+            if (!VALID_CACHES.has(name)) {
               return caches.delete(name);
             }
           })
-        );
-      })
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
 
-// 3. Fetch: Route-specific caching strategies
+// 3. Messages from client (cache last 10 opened item photos & prune pages)
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+    return;
+  }
+
+  if (data.type === "CACHE_OPENED_ITEM") {
+    event.waitUntil(
+      (async () => {
+        // 1. Cache opened item image URLs into dedicated OPENED_IMAGE_CACHE
+        if (Array.isArray(data.imageUrls) && data.imageUrls.length > 0) {
+          const imgCache = await caches.open(OPENED_IMAGE_CACHE);
+          await Promise.allSettled(
+            data.imageUrls.map(async (imgUrl) => {
+              if (!imgUrl) return;
+              const existing = await imgCache.match(imgUrl);
+              if (existing) return;
+              try {
+                const res = await fetch(imgUrl, { mode: "cors" });
+                if (res && (res.ok || res.type === "opaque")) {
+                  await imgCache.put(imgUrl, res);
+                }
+              } catch {}
+            })
+          );
+          await trimCache(OPENED_IMAGE_CACHE, MAX_OPENED_IMAGES);
+        }
+
+        // 2. Prune OPENED_PAGES_CACHE to match the kept 10 URLs for this scope
+        if (Array.isArray(data.keepUrls) && data.keepUrls.length > 0) {
+          const scopePrefix = data.scope === "admin" ? "/admin/inventory/" : "/item/";
+          const keepSet = new Set(data.keepUrls);
+          const pageCache = await caches.open(OPENED_PAGES_CACHE);
+          const keys = await pageCache.keys();
+          for (const req of keys) {
+            const u = new URL(req.url);
+            if (u.pathname.startsWith(scopePrefix) && !keepSet.has(u.pathname)) {
+              await pageCache.delete(req);
+            }
+          }
+        }
+      })()
+    );
+  }
+});
+
+// 4. Fetch handler
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // NEVER intercept requests on localhost / 127.0.0.1 to avoid caching development code
-  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") {
-    return;
-  }
-
-  // Ignore non-GET requests, chrome extensions, or auth endpoints
   if (
     request.method !== "GET" ||
     !url.protocol.startsWith("http") ||
-    url.pathname.startsWith("/api/auth")
+    url.pathname.startsWith("/api/auth") ||
+    url.pathname.startsWith("/api/inventory/sync") ||
+    url.pathname.startsWith("/api/admin/inventory/sync")
   ) {
     return;
   }
 
-  // Strategy A: Next.js static JS chunks (Network-First with cache fallback)
+  // A. Next.js content-hashed static JS/CSS chunks -> Cache-First (0ms offline & online)
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => {
-              cache.put(request, responseClone);
-            });
-          }
-          return networkResponse;
-        })
-        .catch(() => caches.match(request))
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        const networkResponse = await fetch(request);
+        if (networkResponse && networkResponse.ok) {
+          cache.put(request, networkResponse.clone());
+        }
+        return networkResponse;
+      })
     );
     return;
   }
 
-  // Strategy A2: Truly immutable fonts and icon images (Cache-First)
+  // B. Immutable icons, fonts, and webmanifests -> Cache-First
   if (
     url.pathname.endsWith(".svg") ||
     url.pathname.endsWith(".png") ||
     url.pathname.endsWith(".ico") ||
-    url.pathname.endsWith(".woff2")
+    url.pathname.endsWith(".woff2") ||
+    url.pathname.endsWith(".webmanifest")
   ) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
+        if (cachedResponse) return cachedResponse;
         return fetch(request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => {
-              cache.put(request, responseClone);
-            });
+          if (networkResponse && networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
           }
           return networkResponse;
         });
@@ -127,74 +257,168 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Strategy B: Cloudinary Product Photos (Cache-First with fallback to network + auto-trim)
+  // C. Cloudinary Product Photos -> Check OPENED_IMAGE_CACHE + IMAGE_CACHE first
   if (url.hostname === "res.cloudinary.com") {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
-        if (cachedResponse) {
-          return cachedResponse;
-        }
-        return fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              const responseClone = networkResponse.clone();
-              caches.open(IMAGE_CACHE).then((cache) => {
-                cache.put(request, responseClone);
-                trimCache(IMAGE_CACHE, MAX_CACHED_IMAGES);
-              });
-            }
-            return networkResponse;
-          })
-          .catch(() => {
-            // If offline and image not cached, return empty or cached placeholder
-            return cachedResponse || Response.error();
-          });
-      })
-    );
-    return;
-  }
+      (async () => {
+        const openedHit = await caches.open(OPENED_IMAGE_CACHE).then((c) => c.match(request));
+        if (openedHit) return openedHit;
 
-  // Strategy C: Public Inventory API (Stale-While-Revalidate for instant 0ms responses)
-  if (url.pathname === "/api/inventory") {
-    event.respondWith(
-      caches.open(DATA_CACHE).then(async (cache) => {
-        const cachedResponse = await cache.match(request);
-        const fetchPromise = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              cache.put(request, networkResponse.clone());
-            }
-            return networkResponse;
-          })
-          .catch(() => cachedResponse);
+        const imgHit = await caches.open(IMAGE_CACHE).then((c) => c.match(request));
+        if (imgHit) return imgHit;
 
-        return cachedResponse || fetchPromise;
-      })
-    );
-    return;
-  }
-
-  // Strategy D: Page Navigations (HTML) - Stale-While-Revalidate with Network Fallback
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const responseClone = networkResponse.clone();
-            caches.open(STATIC_CACHE).then((cache) => {
-              cache.put(request, responseClone);
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && (networkResponse.ok || networkResponse.type === "opaque")) {
+            const clone = networkResponse.clone();
+            caches.open(IMAGE_CACHE).then((cache) => {
+              cache.put(request, clone);
+              trimCache(IMAGE_CACHE, MAX_CACHED_IMAGES);
             });
+          }
+          return networkResponse;
+        } catch {
+          return Response.error();
+        }
+      })()
+    );
+    return;
+  }
+
+  // D. Fallback Inventory APIs -> Network-First (with timeout) + Data Cache fallback
+  if (
+    url.pathname.startsWith("/api/inventory") ||
+    url.pathname.startsWith("/api/admin/inventory") ||
+    url.pathname.startsWith("/api/admin/boxes")
+  ) {
+    event.respondWith(
+      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const clone = networkResponse.clone();
+            caches.open(DATA_CACHE).then((cache) => cache.put(request, clone));
           }
           return networkResponse;
         })
         .catch(async () => {
-          const cachedResponse = await caches.match(request);
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          return caches.match("/");
+          const cached = await caches.match(request);
+          return cached || Response.error();
         })
     );
     return;
+  }
+
+  // E. Next.js App Router RSC navigation requests
+  const isRsc = request.headers.get("RSC") === "1";
+  const isPrefetch =
+    request.headers.get("Next-Router-Prefetch") === "1" ||
+    Boolean(request.headers.get("Next-Router-Segment-Prefetch"));
+
+  if (isRsc && !isPrefetch) {
+    const rscKey = `${url.origin}${url.pathname}?__rsc=1`;
+    event.respondWith(
+      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.ok &&
+            !networkResponse.redirected
+          ) {
+            if (isPublicItemRoute(url.pathname) || isAdminItemRoute(url.pathname)) {
+              putOpenedPage(rscKey, networkResponse.clone());
+            } else if (
+              url.pathname === "/" ||
+              url.pathname === "/admin" ||
+              url.pathname === "/admin/inventory"
+            ) {
+              caches
+                .open(STATIC_CACHE)
+                .then((c) => c.put(rscKey, networkResponse.clone()));
+            }
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const openedRsc = await caches
+            .open(OPENED_PAGES_CACHE)
+            .then((c) => c.match(rscKey));
+          if (openedRsc) return openedRsc;
+
+          const staticRsc = await caches
+            .open(STATIC_CACHE)
+            .then((c) => c.match(rscKey));
+          if (staticRsc) return staticRsc;
+
+          // Returning error lets Next.js immediately fall back to document navigation -> offline shell
+          return Response.error();
+        })
+    );
+    return;
+  }
+
+  // F. HTML Document Page Navigations -> Network with timeout + Offline Page / App Shell fallback
+  if (request.mode === "navigate") {
+    const pageKey = `${url.origin}${url.pathname}`;
+    event.respondWith(
+      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.ok &&
+            !networkResponse.redirected
+          ) {
+            if (isPublicItemRoute(url.pathname) || isAdminItemRoute(url.pathname)) {
+              putOpenedPage(pageKey, networkResponse.clone());
+            } else if (
+              url.pathname === "/" ||
+              url.pathname === "/admin" ||
+              url.pathname === "/admin/inventory" ||
+              url.pathname === "/offline/item" ||
+              url.pathname === "/offline/admin-item"
+            ) {
+              caches
+                .open(STATIC_CACHE)
+                .then((c) => c.put(pageKey, networkResponse.clone()));
+            }
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          // 1. Check Last 10 Opened Pages Cache
+          const openedPage = await caches
+            .open(OPENED_PAGES_CACHE)
+            .then((c) => c.match(pageKey));
+          if (openedPage) return openedPage;
+
+          // 2. Check Static / Shell Cache for exact route
+          const exactStatic =
+            (await caches.open(STATIC_CACHE).then((c) => c.match(pageKey))) ||
+            (await caches.match(request));
+          if (exactStatic) return exactStatic;
+
+          // 3. Dedicated static shells for dynamic item detail routes
+          if (isPublicItemRoute(url.pathname)) {
+            const itemShell = await caches.match("/offline/item");
+            if (itemShell) return itemShell;
+          }
+
+          if (isAdminItemRoute(url.pathname)) {
+            const adminItemShell = await caches.match("/offline/admin-item");
+            if (adminItemShell) return adminItemShell;
+          }
+
+          // 4. Admin fallback
+          if (url.pathname.startsWith("/admin")) {
+            return (
+              (await caches.match("/admin/inventory")) ||
+              (await caches.match("/admin")) ||
+              (await caches.match("/"))
+            );
+          }
+
+          // 5. Public root fallback
+          return caches.match("/");
+        })
+    );
   }
 });

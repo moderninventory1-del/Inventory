@@ -5,6 +5,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { signOut } from "next-auth/react";
 import { LogOut, ChevronRight, Loader2 } from "lucide-react";
+import { clearAdminOfflineDatabase } from "@/lib/offline-db";
 
 interface SlideToSignOutModalProps {
   isOpen: boolean;
@@ -46,7 +47,8 @@ export default function SlideToSignOutModal({
         navigator.vibrate(40);
       } catch {}
     }
-    setTimeout(() => {
+    setTimeout(async () => {
+      await clearAdminOfflineDatabase();
       signOut({ callbackUrl: "/login" });
     }, 400);
   }, [maxDrag]);

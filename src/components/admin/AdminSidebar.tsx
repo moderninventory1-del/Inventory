@@ -9,10 +9,10 @@ import {
   LayoutDashboard,
   PackageSearch,
   PlusCircle,
-  Tv2,
   LogOut,
 } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { clearAdminOfflineDatabase } from "@/lib/offline-db";
 
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -106,7 +106,10 @@ export default function AdminSidebar() {
       {/* Sign out */}
       <div style={{ padding: "12px", borderTop: "1px solid var(--color-border)" }}>
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={async () => {
+            await clearAdminOfflineDatabase();
+            signOut({ callbackUrl: "/login" });
+          }}
           className="btn-secondary"
           style={{ width: "100%", justifyContent: "flex-start", gap: "10px", fontSize: "13px", fontWeight: 600 }}
         >

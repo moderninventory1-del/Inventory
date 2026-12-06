@@ -2,10 +2,14 @@
 // src/components/public/PublicPageHeader.tsx
 // Premium storefront hero header + sticky search bar that smoothly slides to the top when clicked/focused
 
-import { useState, useCallback, useRef } from "react";
-import { MapPin, Phone } from "lucide-react";
+import { useState, useCallback, useRef, useEffect } from "react";
+import { MapPin, Phone, WifiOff, RefreshCw, HardDrive, CheckCircle2 } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
+import { getOpenedItems, getPublicSyncMeta } from "@/lib/offline-db";
+import RecentOfflineModal from "@/components/shared/RecentOfflineModal";
 
 interface PublicPageHeaderProps {
   brands: { id: string; name: string }[];
@@ -13,11 +17,45 @@ interface PublicPageHeaderProps {
 }
 
 export default function PublicPageHeader({
-  brands,
-  categories,
+  brands: initialBrands,
+  categories: initialCategories,
 }: PublicPageHeaderProps) {
+  const { isFiltering } = useInventoryFilter();
+  const {
+    isOnline,
+    isSyncingPublic,
+    publicItemCount,
+    publicSyncVersion,
+    syncPublicNow,
+  } = useOfflineSync();
+
+  const [brands, setBrands] = useState(initialBrands);
+  const [categories, setCategories] = useState(initialCategories);
+  const [openedCount, setOpenedCount] = useState(0);
+  const [showRecentModal, setShowRecentModal] = useState(false);
+
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
+
+  // Keep brands/categories synced with IndexedDB offline metadata
+  useEffect(() => {
+    let active = true;
+    Promise.all([getPublicSyncMeta(), getOpenedItems("public")]).then(
+      ([meta, opened]) => {
+        if (!active) return;
+        if (meta?.brands && meta.brands.length > 0) {
+          setBrands(meta.brands);
+        }
+        if (meta?.categories && meta.categories.length > 0) {
+          setCategories(meta.categories);
+        }
+        setOpenedCount(opened.length);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [publicSyncVersion]);
 
   const handleSearchActiveChange = useCallback((active: boolean) => {
     setIsSearchActive(active);
@@ -43,10 +81,37 @@ export default function PublicPageHeader({
             <div style={{ flex: 1, minWidth: 0 }}>
               <div className="hero-title-group">
                 <h1 className="hero-title">Modern Electronics</h1>
-                <span className="hero-status-pill">
-                  <span className="hero-status-dot" />
-                  Live Stock
-                </span>
+                {!isOnline ? (
+                  <span
+                    className="hero-status-pill"
+                    style={{
+                      color: "#b45309",
+                      background: "rgba(245, 158, 11, 0.12)",
+                      borderColor: "rgba(245, 158, 11, 0.3)",
+                    }}
+                    title="Using offline database stored on this device"
+                  >
+                    <WifiOff size={10} />
+                    Offline DB{publicItemCount > 0 ? ` (${publicItemCount})` : ""}
+                  </span>
+                ) : isSyncingPublic ? (
+                  <span
+                    className="hero-status-pill"
+                    style={{
+                      color: "var(--color-accent)",
+                      background: "rgba(37, 99, 235, 0.1)",
+                      borderColor: "rgba(37, 99, 235, 0.25)",
+                    }}
+                  >
+                    <RefreshCw size={10} className="animate-spin" />
+                    Syncing DB…
+                  </span>
+                ) : (
+                  <span className="hero-status-pill">
+                    <span className="hero-status-dot" />
+                    Live Stock
+                  </span>
+                )}
               </div>
 
               <div className="hero-address">
@@ -56,17 +121,49 @@ export default function PublicPageHeader({
             </div>
           </div>
 
-          {/* Quick Call Action Button & Verified Store Info */}
+          {/* Quick Call Action Button & Offline DB Controls */}
           <div className="hero-action-row">
-            <a
-              href="tel:9872016790"
-              className="hero-call-btn"
-              title="Call Modern Electronics: 9872016790"
-            >
-              <Phone size={14} strokeWidth={2.4} />
-              <span>Call: 9872016790</span>
-            </a>
-            <span className="hero-tagline">Genuine TV Spare Parts & Boards</span>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", width: "100%", justifyContent: "space-between" }}>
+              <a
+                href="tel:9872016790"
+                className="hero-call-btn"
+                title="Call Modern Electronics: 9872016790"
+              >
+                <Phone size={14} strokeWidth={2.4} />
+                <span>Call: 9872016790</span>
+              </a>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={() => setShowRecentModal(true)}
+                  className="offline-pill-btn"
+                  title="View last 10 opened spare parts & photos saved offline"
+                >
+                  <HardDrive size={12} />
+                  <span>Saved ({openedCount}/10)</span>
+                </button>
+
+                {isOnline && (
+                  <button
+                    type="button"
+                    onClick={() => void syncPublicNow(true)}
+                    disabled={isSyncingPublic}
+                    className="offline-pill-btn"
+                    title="Fetch latest database from server"
+                  >
+                    {isSyncingPublic ? (
+                      <RefreshCw size={12} className="animate-spin" />
+                    ) : (
+                      <CheckCircle2 size={12} color="#059669" />
+                    )}
+                    <span>
+                      {publicItemCount > 0 ? `${publicItemCount} Offline Ready` : "Sync DB"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -78,9 +175,48 @@ export default function PublicPageHeader({
           categories={categories}
           onSearchActiveChange={handleSearchActiveChange}
         />
+        {isFiltering && (
+          <div
+            className="filter-progress-track"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              marginTop: 0,
+            }}
+            aria-hidden="true"
+          >
+            <div className="filter-progress-indicator" />
+          </div>
+        )}
       </div>
 
+      <RecentOfflineModal
+        isOpen={showRecentModal}
+        onClose={() => setShowRecentModal(false)}
+        scope="public"
+      />
+
       <style>{`
+        .offline-pill-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 6px 12px;
+          border-radius: 100px;
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--color-text-secondary);
+          background: var(--color-bg-card);
+          border: 1px solid var(--color-border);
+          cursor: pointer;
+          transition: all 150ms ease;
+        }
+        .offline-pill-btn:hover {
+          border-color: var(--color-accent);
+          color: var(--color-accent);
+        }
         .brand-hero-card {
           max-height: 260px;
           opacity: 1;

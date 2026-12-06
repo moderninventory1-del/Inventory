@@ -36,6 +36,10 @@ export default function NotSureToggleButton({
 
   // Handle slide confirmation with remarks from the bottom sheet
   const handleSlideConfirm = async (remarks: string) => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("You are offline. Connect to internet to update status.");
+      return false;
+    }
     setIsPending(true);
     try {
       const res = await toggleNotSureStatus(id, true, remarks);
@@ -66,6 +70,10 @@ export default function NotSureToggleButton({
 
   // Handle direct clear when already marked as Not Sure
   const handleClear = async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("You are offline. Connect to internet to update status.");
+      return;
+    }
     setIsPending(true);
     try {
       const res = await toggleNotSureStatus(id, false);

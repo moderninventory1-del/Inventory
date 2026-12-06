@@ -7,6 +7,7 @@ import { Toaster } from "react-hot-toast";
 import SessionProviderWrapper from "@/components/SessionProviderWrapper";
 import PreventZoom from "@/components/shared/PreventZoom";
 import ServiceWorkerRegister from "@/components/shared/ServiceWorkerRegister";
+import { OfflineSyncProvider } from "@/components/shared/OfflineSyncProvider";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -62,7 +63,7 @@ export default function RootLayout({
         <PreventZoom />
         <ServiceWorkerRegister />
         <SessionProviderWrapper>
-          {children}
+          <OfflineSyncProvider>{children}</OfflineSyncProvider>
           <Toaster
             position="top-right"
             toastOptions={{

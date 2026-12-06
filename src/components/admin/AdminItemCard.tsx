@@ -4,17 +4,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import { Tv2, ChevronDown, ChevronUp, Pencil, Trash2, RotateCcw, Loader2, Eye, MapPin } from "lucide-react";
 import { deleteInventoryItem } from "@/app/actions/inventory";
 import type { InventoryItem } from "@/types";
-import { formatDate } from "@/lib/utils";
+import { formatDate, getOptimizedImageUrl } from "@/lib/utils";
 import SlideToDeleteModal from "@/components/admin/SlideToDeleteModal";
 import SlideToRestoreModal from "@/components/admin/SlideToRestoreModal";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
-import { getOptimizedImageUrl } from "@/lib/utils";
+import {
+  getOfflinePhotoObjectUrls,
+  markAdminItemDeletedLocally,
+} from "@/lib/offline-db";
 
 interface AdminItemCardProps {
   item: InventoryItem;
@@ -35,15 +37,55 @@ export default function AdminItemCard({
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!imgError) return;
+    let active = true;
+    let cleanup = () => {};
+
+    getOfflinePhotoObjectUrls(item.id).then((res) => {
+      if (!active) {
+        res.revokeAll();
+        return;
+      }
+      cleanup = res.revokeAll;
+      const fallback = res.frontDetailUrl || res.frontFullUrl || null;
+      if (fallback) {
+        setOfflineThumbUrl(fallback);
+        setImgError(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [imgError, item.id]);
+
+  const imageSrc =
+    offlineThumbUrl ||
+    getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" });
 
   function handleDelete() {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("You are offline. Connect to internet to delete items.");
+      return;
+    }
     setIsDeleteModalOpen(true);
   }
 
   function handleConfirmDelete() {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      toast.error("You are offline. Connect to internet to delete items.");
+      setIsDeleteModalOpen(false);
+      return;
+    }
     startTransition(async () => {
       const result = await deleteInventoryItem(item.id);
       if (result.success) {
+        await markAdminItemDeletedLocally(item.id);
         toast.success("Item moved to trash");
         setLocalDeleted(true);
         setIsDeleteModalOpen(false);
@@ -90,7 +132,7 @@ export default function AdminItemCard({
             flexShrink: 0,
           }}
         >
-          {!imgLoaded && (
+          {!imgLoaded && !imgError && (
             <div
               className="skeleton"
               style={{
@@ -100,22 +142,46 @@ export default function AdminItemCard({
               }}
             />
           )}
-          <Image
-            src={getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" })}
-            alt={`${item.brand.name} ${item.modelNumber}`}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            style={{
-              objectFit: "contain",
-              padding: "16px",
-              opacity: imgLoaded ? 1 : 0,
-              transition: "opacity 240ms ease-out",
-            }}
-            loading={priority ? "eager" : "lazy"}
-            priority={priority}
-            unoptimized
-            onLoad={() => setImgLoaded(true)}
-          />
+          {imgError ? (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                color: "var(--color-text-muted)",
+                fontSize: "11.5px",
+                fontWeight: 600,
+              }}
+            >
+              <Tv2 size={28} strokeWidth={1.5} />
+              <span>Photo cached online</span>
+            </div>
+          ) : (
+            <Image
+              src={imageSrc}
+              alt={`${item.brand.name} ${item.modelNumber}`}
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              style={{
+                objectFit: "contain",
+                padding: "16px",
+                opacity: imgLoaded ? 1 : 0,
+                transition: "opacity 240ms ease-out",
+              }}
+              loading={priority ? "eager" : "lazy"}
+              priority={priority}
+              unoptimized
+              onLoad={() => setImgLoaded(true)}
+              onError={() => {
+                setImgError(true);
+                setImgLoaded(true);
+              }}
+            />
+          )}
           {/* Category badge overlay */}
           <div
             style={{

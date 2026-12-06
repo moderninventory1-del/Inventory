@@ -4,9 +4,9 @@
 
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
-import InventoryGrid from "@/components/public/InventoryGrid";
-import ItemCardSkeleton from "@/components/public/ItemCardSkeleton";
+import InventoryGrid, { PublicInventorySkeletonGrid } from "@/components/public/InventoryGrid";
 import PublicPageHeader from "@/components/public/PublicPageHeader";
+import { InventoryFilterProvider } from "@/components/shared/InventoryFilterContext";
 import { searchPublicInventory } from "@/lib/search";
 import { ITEM_CATEGORIES, type PaginatedResponse, type PublicInventoryItem } from "@/types";
 import type { Metadata } from "next";
@@ -72,11 +72,15 @@ async function PublicInventoryList({
   category,
   brandId,
   sort,
+  brands,
+  categories,
 }: {
   search: string;
   category: string;
   brandId: string;
   sort: "latest" | "oldest";
+  brands: { id: string; name: string }[];
+  categories: string[];
 }) {
   let initialData: PaginatedResponse<PublicInventoryItem>;
   try {
@@ -93,26 +97,14 @@ async function PublicInventoryList({
       category={category}
       brandId={brandId}
       sort={sort}
+      brands={brands}
+      categories={categories}
     />
   );
 }
 
 function PublicInventorySkeleton() {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-        gap: "24px",
-      }}
-    >
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={`skel-init-${i}`} className="animate-fade-in">
-          <ItemCardSkeleton />
-        </div>
-      ))}
-    </div>
-  );
+  return <PublicInventorySkeletonGrid count={6} />;
 }
 
 export default async function PublicInventoryPage({ searchParams }: PageProps) {
@@ -126,25 +118,31 @@ export default async function PublicInventoryPage({ searchParams }: PageProps) {
 
   return (
     <div className="page-container public-page-wrapper">
-      {/* ── Top Header & Sliding Sticky Search Bar ── */}
-      <Suspense fallback={null}>
+      <InventoryFilterProvider
+        initialFilters={{ search, category, brand: brandId, sort }}
+        enableBox={false}
+        enableStatus={false}
+      >
+        {/* ── Top Header & Sliding Sticky Search Bar ── */}
         <PublicPageHeader brands={brands} categories={categories} />
-      </Suspense>
 
-      {/* ── 3. Inventory grid with instant streaming skeleton fallback ── */}
-      <div className="inventory-grid-area">
-        <Suspense
-          key={`${search}-${category}-${brandId}-${sort}`}
-          fallback={<PublicInventorySkeleton />}
-        >
-          <PublicInventoryList
-            search={search}
-            category={category}
-            brandId={brandId}
-            sort={sort}
-          />
-        </Suspense>
-      </div>
+        {/* ── 3. Inventory grid with instant streaming & client skeleton transitions ── */}
+        <div className="inventory-grid-area">
+          <Suspense
+            key={`${search}-${category}-${brandId}-${sort}`}
+            fallback={<PublicInventorySkeleton />}
+          >
+            <PublicInventoryList
+              search={search}
+              category={category}
+              brandId={brandId}
+              sort={sort}
+              brands={brands}
+              categories={categories}
+            />
+          </Suspense>
+        </div>
+      </InventoryFilterProvider>
 
       <style>{`
         .public-page-wrapper {

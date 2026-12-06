@@ -1,19 +1,18 @@
 // src/app/(admin)/admin/inventory/page.tsx
 // Admin inventory list — initial batch of 15, infinite scroll via AdminInventoryGrid
-// Uses streaming Suspense with instant skeleton fallback on filter changes
+// Paired with InventoryFilterProvider for instant client skeleton transitions and accurate live counts
 
 import { getServerSession } from "next-auth";
 import { redirect } from "next/navigation";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import AdminInventoryGrid from "@/components/admin/AdminInventoryGrid";
-import AdminItemCardSkeleton from "@/components/admin/AdminItemCardSkeleton";
 import AdminPageHeader from "@/components/admin/AdminPageHeader";
-import { Suspense } from "react";
+import { InventoryFilterProvider } from "@/components/shared/InventoryFilterContext";
 import type { Metadata } from "next";
 import { searchAdminInventory } from "@/lib/search";
 import { ITEM_CATEGORIES, type InventoryItem, type PaginatedResponse } from "@/types";
-import MobileMenuButton from "@/components/admin/MobileMenuButton";
+import { getBoxesForBrand } from "@/lib/boxes";
 
 export const metadata: Metadata = {
   title: "Inventory Management",
@@ -23,8 +22,6 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const LIMIT = 15;
-
-import { getBoxesForBrand } from "@/lib/boxes";
 
 interface PageProps {
   searchParams: Promise<{
@@ -45,66 +42,20 @@ async function getInitialAdminInventory(
   box: string = "",
   sort: "latest" | "oldest" = "latest"
 ): Promise<PaginatedResponse<InventoryItem>> {
-  return searchAdminInventory({
-    status,
-    search,
-    category,
-    brandId,
-    box,
-    sort,
-    limit: LIMIT,
-  });
-}
-
-// Separate streaming server component so Suspense instantly shows skeleton fallback on filter changes
-async function AdminInventoryList({
-  status,
-  search,
-  category,
-  brandId,
-  box,
-  sort,
-}: {
-  status: string;
-  search: string;
-  category: string;
-  brandId: string;
-  box?: string;
-  sort: "latest" | "oldest";
-}) {
-  const initialData = await getInitialAdminInventory(status, search, category, brandId, box, sort);
-  const showDeleted = status === "deleted" || status === "all";
-
-  return (
-    <AdminInventoryGrid
-      initialData={initialData}
-      search={search}
-      category={category}
-      brandId={brandId}
-      box={box}
-      status={status}
-      sort={sort}
-      showDeleted={showDeleted}
-    />
-  );
-}
-
-function AdminInventorySkeleton() {
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
-        gap: "24px",
-      }}
-    >
-      {Array.from({ length: 6 }).map((_, i) => (
-        <div key={`skel-admin-init-${i}`} className="animate-fade-in">
-          <AdminItemCardSkeleton />
-        </div>
-      ))}
-    </div>
-  );
+  try {
+    return await searchAdminInventory({
+      status,
+      search,
+      category,
+      brandId,
+      box,
+      sort,
+      limit: LIMIT,
+    });
+  } catch (err) {
+    console.error("[AdminInventoryPage] Failed to fetch initial inventory:", err);
+    return { items: [], nextCursor: null, total: 0 };
+  }
 }
 
 export default async function AdminInventoryPage({ searchParams }: PageProps) {
@@ -119,46 +70,39 @@ export default async function AdminInventoryPage({ searchParams }: PageProps) {
   const box      = params.box      ?? "";
   const sort: "latest" | "oldest" = params.sort === "oldest" ? "oldest" : "latest";
 
-  // Build shared where for count query
-  const countWhere = {
-    isDeleted:
-      status === "deleted" ? true
-      : status === "active" ? false
-      : undefined,
-    ...(category ? { category: category as any } : {}),
-    ...(brandId  ? { brandId }                  : {}),
-    ...(search
-      ? {
-          OR: [
-            { id:          { contains: search, mode: "insensitive" as const } },
-            { brand:       { name:        { contains: search, mode: "insensitive" as const } } },
-            { modelNumber: { contains: search, mode: "insensitive" as const } },
-            { description: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
-
-  const [totalCount, brands, boxes, dbCategories] = await Promise.all([
-    prisma.inventoryItem.count({ where: countWhere }),
+  const [initialData, brands, boxes, dbCategories] = await Promise.all([
+    getInitialAdminInventory(status, search, category, brandId, box, sort),
     prisma.brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
     brandId ? getBoxesForBrand(brandId) : Promise.resolve([]),
     prisma.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
+
   const categories =
     dbCategories.length > 0
       ? dbCategories
       : ITEM_CATEGORIES.map((c) => ({ id: c, name: c }));
+
+  const totalCount =
+    typeof initialData.total === "number"
+      ? initialData.total
+      : initialData.items.length;
 
   const statusLabel =
     status === "deleted" ? "deleted "
     : status === "active" ? "active "
     : "";
 
+  const showDeleted = status === "deleted" || status === "all";
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-      {/* ── Top Header & Sliding Sticky Search Bar ── */}
-      <Suspense fallback={null}>
+      <InventoryFilterProvider
+        initialFilters={{ status, search, category, brand: brandId, box, sort }}
+        initialTotal={totalCount}
+        enableBox={true}
+        enableStatus={true}
+      >
+        {/* ── Top Header & Sliding Sticky Search Bar ── */}
         <AdminPageHeader
           totalCount={totalCount}
           statusLabel={statusLabel}
@@ -166,26 +110,25 @@ export default async function AdminInventoryPage({ searchParams }: PageProps) {
           categories={categories}
           boxes={boxes}
         />
-      </Suspense>
 
-      <div className="filter-grid-container">
-        {/* Infinite-scroll grid with instant streaming skeleton fallback */}
-        <div className="inventory-grid-area">
-          <Suspense
-            key={`${status}-${search}-${category}-${brandId}-${box}-${sort}`}
-            fallback={<AdminInventorySkeleton />}
-          >
-            <AdminInventoryList
-              status={status}
+        <div className="filter-grid-container">
+          {/* Infinite-scroll grid with instant skeleton fallback on filter changes */}
+          <div className="inventory-grid-area">
+            <AdminInventoryGrid
+              initialData={initialData}
               search={search}
               category={category}
               brandId={brandId}
               box={box}
+              status={status}
               sort={sort}
+              showDeleted={showDeleted}
+              brands={brands}
+              categories={categories}
             />
-          </Suspense>
+          </div>
         </div>
-      </div>
+      </InventoryFilterProvider>
     </div>
   );
 }

@@ -1,0 +1,787 @@
+// src/lib/offline-db.ts
+// Cross-browser IndexedDB offline database (works reliably in Safari iOS/macOS and Chrome Android/Desktop)
+// Stores full public & admin inventory catalogs, sync metadata, and the last 10 opened items + their photos
+
+import type { InventoryItem, PublicInventoryItem } from "@/types";
+import { getOptimizedImageUrl } from "@/lib/utils";
+
+const DB_NAME = "ModernElectronicsOfflineDB";
+const DB_VERSION = 1;
+export const MAX_OPENED_ITEMS = 10;
+
+export interface BrandRecord {
+  id: string;
+  name: string;
+}
+
+export interface CategoryRecord {
+  id: string;
+  name: string;
+}
+
+export interface PublicSyncMeta {
+  key: "publicSync";
+  brands: BrandRecord[];
+  categories: string[];
+  lastSyncedAt: string;
+  totalActive: number;
+}
+
+export interface AdminSyncMeta {
+  key: "adminSync";
+  brands: BrandRecord[];
+  categories: CategoryRecord[];
+  lastSyncedAt: string;
+  totalCount: number;
+}
+
+export type SyncMetaRecord = PublicSyncMeta | AdminSyncMeta;
+
+export interface OpenedItemRecord {
+  key: string; // `${scope}:${id}`
+  id: string;
+  scope: "public" | "admin";
+  item: PublicInventoryItem | InventoryItem;
+  openedAt: number;
+}
+
+export interface StoredPhotoRecord {
+  key: string; // `${itemId}:${variant}`
+  itemId: string;
+  variant: "front_detail" | "front_full" | "back_detail" | "back_full";
+  url: string;
+  // ArrayBuffer + mimeType avoids iOS Safari IndexedDB Blob serialization bugs
+  buffer: ArrayBuffer;
+  mimeType: string;
+  savedAt: number;
+}
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+let persistenceRequested = false;
+
+function isIndexedDBAvailable(): boolean {
+  return typeof window !== "undefined" && typeof window.indexedDB !== "undefined";
+}
+
+export async function requestPersistentStorage(): Promise<void> {
+  if (persistenceRequested || typeof navigator === "undefined") return;
+  persistenceRequested = true;
+  try {
+    if (navigator.storage?.persist) {
+      await navigator.storage.persist();
+    }
+  } catch {
+    // Ignore on browsers that deny or restrict persist()
+  }
+}
+
+export function openOfflineDb(): Promise<IDBDatabase> {
+  if (!isIndexedDBAvailable()) {
+    return Promise.reject(new Error("IndexedDB unavailable"));
+  }
+
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    try {
+      const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onupgradeneeded = () => {
+        const db = request.result;
+
+        if (!db.objectStoreNames.contains("publicItems")) {
+          const publicStore = db.createObjectStore("publicItems", { keyPath: "id" });
+          publicStore.createIndex("category", "category", { unique: false });
+          publicStore.createIndex("brandId", "brandId", { unique: false });
+          publicStore.createIndex("createdAt", "createdAt", { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains("adminItems")) {
+          const adminStore = db.createObjectStore("adminItems", { keyPath: "id" });
+          adminStore.createIndex("category", "category", { unique: false });
+          adminStore.createIndex("brandId", "brandId", { unique: false });
+          adminStore.createIndex("isDeleted", "isDeleted", { unique: false });
+          adminStore.createIndex("createdAt", "createdAt", { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains("meta")) {
+          db.createObjectStore("meta", { keyPath: "key" });
+        }
+
+        if (!db.objectStoreNames.contains("openedItems")) {
+          const openedStore = db.createObjectStore("openedItems", { keyPath: "key" });
+          openedStore.createIndex("openedAt", "openedAt", { unique: false });
+          openedStore.createIndex("scope", "scope", { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains("itemPhotos")) {
+          const photoStore = db.createObjectStore("itemPhotos", { keyPath: "key" });
+          photoStore.createIndex("itemId", "itemId", { unique: false });
+        }
+      };
+
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          db.close();
+          dbPromise = null;
+        };
+        requestPersistentStorage();
+        resolve(db);
+      };
+
+      request.onerror = () => {
+        dbPromise = null;
+        reject(request.error || new Error("Failed to open IndexedDB"));
+      };
+
+      request.onblocked = () => {
+        dbPromise = null;
+      };
+    } catch (err) {
+      dbPromise = null;
+      reject(err);
+    }
+  });
+
+  return dbPromise;
+}
+
+function idbRequest<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function txDone(tx: IDBTransaction): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("Transaction aborted"));
+  });
+}
+
+// ─── Public Inventory Store Helpers ──────────────────────────────────────────
+
+export async function getAllPublicItems(): Promise<PublicInventoryItem[]> {
+  if (!isIndexedDBAvailable()) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("publicItems", "readonly");
+    const items = await idbRequest(tx.objectStore("publicItems").getAll());
+    return Array.isArray(items) ? (items as PublicInventoryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getPublicItemById(id: string): Promise<PublicInventoryItem | null> {
+  if (!isIndexedDBAvailable() || !id) return null;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("publicItems", "readonly");
+    const item = await idbRequest(tx.objectStore("publicItems").get(id));
+    return (item as PublicInventoryItem) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getPublicItemCount(): Promise<number> {
+  if (!isIndexedDBAvailable()) return 0;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("publicItems", "readonly");
+    return await idbRequest(tx.objectStore("publicItems").count());
+  } catch {
+    return 0;
+  }
+}
+
+export async function getPublicSyncMeta(): Promise<PublicSyncMeta | null> {
+  if (!isIndexedDBAvailable()) return null;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("meta", "readonly");
+    const meta = await idbRequest(tx.objectStore("meta").get("publicSync"));
+    return (meta as PublicSyncMeta) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function replacePublicDatabase(
+  items: PublicInventoryItem[],
+  brands: BrandRecord[],
+  categories: string[],
+  lastSyncedAt: string
+): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  const db = await openOfflineDb();
+  const tx = db.transaction(["publicItems", "meta"], "readwrite");
+  const itemStore = tx.objectStore("publicItems");
+  const metaStore = tx.objectStore("meta");
+
+  itemStore.clear();
+  for (const item of items) {
+    itemStore.put(item);
+  }
+
+  const meta: PublicSyncMeta = {
+    key: "publicSync",
+    brands,
+    categories,
+    lastSyncedAt,
+    totalActive: items.length,
+  };
+  metaStore.put(meta);
+  await txDone(tx);
+}
+
+export async function applyPublicDelta(
+  upsertedItems: PublicInventoryItem[],
+  deletedIds: string[],
+  brands: BrandRecord[],
+  categories: string[],
+  lastSyncedAt: string,
+  totalActive: number
+): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  const db = await openOfflineDb();
+  const tx = db.transaction(["publicItems", "meta"], "readwrite");
+  const itemStore = tx.objectStore("publicItems");
+  const metaStore = tx.objectStore("meta");
+
+  for (const id of deletedIds) {
+    itemStore.delete(id);
+  }
+  for (const item of upsertedItems) {
+    itemStore.put(item);
+  }
+
+  const meta: PublicSyncMeta = {
+    key: "publicSync",
+    brands,
+    categories,
+    lastSyncedAt,
+    totalActive,
+  };
+  metaStore.put(meta);
+  await txDone(tx);
+}
+
+export async function seedPublicItemsIfEmpty(
+  items: PublicInventoryItem[],
+  brands: BrandRecord[],
+  categories: string[]
+): Promise<boolean> {
+  if (!isIndexedDBAvailable() || items.length === 0) return false;
+  try {
+    const existingCount = await getPublicItemCount();
+    if (existingCount > 0) return false;
+
+    const db = await openOfflineDb();
+    const tx = db.transaction(["publicItems", "meta"], "readwrite");
+    const itemStore = tx.objectStore("publicItems");
+    const metaStore = tx.objectStore("meta");
+
+    for (const item of items) {
+      itemStore.put(item);
+    }
+
+    const existingMeta = await idbRequest(metaStore.get("publicSync"));
+    if (!existingMeta) {
+      metaStore.put({
+        key: "publicSync",
+        brands,
+        categories,
+        lastSyncedAt: "", // Keep empty so full background sync still runs immediately
+        totalActive: items.length,
+      } satisfies PublicSyncMeta);
+    }
+    await txDone(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ─── Admin Inventory Store Helpers ───────────────────────────────────────────
+
+export async function getAllAdminItems(): Promise<InventoryItem[]> {
+  if (!isIndexedDBAvailable()) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("adminItems", "readonly");
+    const items = await idbRequest(tx.objectStore("adminItems").getAll());
+    return Array.isArray(items) ? (items as InventoryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getAdminItemById(id: string): Promise<InventoryItem | null> {
+  if (!isIndexedDBAvailable() || !id) return null;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("adminItems", "readonly");
+    const item = await idbRequest(tx.objectStore("adminItems").get(id));
+    return (item as InventoryItem) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getAdminItemCount(): Promise<number> {
+  if (!isIndexedDBAvailable()) return 0;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("adminItems", "readonly");
+    return await idbRequest(tx.objectStore("adminItems").count());
+  } catch {
+    return 0;
+  }
+}
+
+export async function getAdminSyncMeta(): Promise<AdminSyncMeta | null> {
+  if (!isIndexedDBAvailable()) return null;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("meta", "readonly");
+    const meta = await idbRequest(tx.objectStore("meta").get("adminSync"));
+    return (meta as AdminSyncMeta) || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function replaceAdminDatabase(
+  items: InventoryItem[],
+  brands: BrandRecord[],
+  categories: CategoryRecord[],
+  lastSyncedAt: string
+): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  const db = await openOfflineDb();
+  const tx = db.transaction(["adminItems", "meta"], "readwrite");
+  const itemStore = tx.objectStore("adminItems");
+  const metaStore = tx.objectStore("meta");
+
+  itemStore.clear();
+  for (const item of items) {
+    itemStore.put(item);
+  }
+
+  const meta: AdminSyncMeta = {
+    key: "adminSync",
+    brands,
+    categories,
+    lastSyncedAt,
+    totalCount: items.length,
+  };
+  metaStore.put(meta);
+  await txDone(tx);
+}
+
+export async function applyAdminDelta(
+  upsertedItems: InventoryItem[],
+  brands: BrandRecord[],
+  categories: CategoryRecord[],
+  lastSyncedAt: string,
+  totalCount: number
+): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  const db = await openOfflineDb();
+  const tx = db.transaction(["adminItems", "meta"], "readwrite");
+  const itemStore = tx.objectStore("adminItems");
+  const metaStore = tx.objectStore("meta");
+
+  for (const item of upsertedItems) {
+    itemStore.put(item);
+  }
+
+  const meta: AdminSyncMeta = {
+    key: "adminSync",
+    brands,
+    categories,
+    lastSyncedAt,
+    totalCount,
+  };
+  metaStore.put(meta);
+  await txDone(tx);
+}
+
+export async function seedAdminItemsIfEmpty(
+  items: InventoryItem[],
+  brands: BrandRecord[],
+  categories: CategoryRecord[]
+): Promise<boolean> {
+  if (!isIndexedDBAvailable() || items.length === 0) return false;
+  try {
+    const existingCount = await getAdminItemCount();
+    if (existingCount > 0) return false;
+
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "meta"], "readwrite");
+    const itemStore = tx.objectStore("adminItems");
+    const metaStore = tx.objectStore("meta");
+
+    for (const item of items) {
+      itemStore.put(item);
+    }
+
+    const existingMeta = await idbRequest(metaStore.get("adminSync"));
+    if (!existingMeta) {
+      metaStore.put({
+        key: "adminSync",
+        brands,
+        categories,
+        lastSyncedAt: "",
+        totalCount: items.length,
+      } satisfies AdminSyncMeta);
+    }
+    await txDone(tx);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function markAdminItemDeletedLocally(id: string): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "publicItems"], "readwrite");
+    const adminStore = tx.objectStore("adminItems");
+    const publicStore = tx.objectStore("publicItems");
+
+    const existing = (await idbRequest(adminStore.get(id))) as InventoryItem | undefined;
+    if (existing) {
+      adminStore.put({
+        ...existing,
+        isDeleted: true,
+        deletedAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+    publicStore.delete(id);
+    await txDone(tx);
+  } catch {}
+}
+
+export async function clearAdminOfflineDatabase(): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "meta", "openedItems"], "readwrite");
+    tx.objectStore("adminItems").clear();
+    tx.objectStore("meta").delete("adminSync");
+
+    // Also remove admin-scoped openedItems entries
+    const openedStore = tx.objectStore("openedItems");
+    const allOpened = (await idbRequest(openedStore.getAll())) as OpenedItemRecord[];
+    for (const entry of allOpened) {
+      if (entry.scope === "admin") {
+        openedStore.delete(entry.key);
+      }
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+// ─── Last 10 Opened Items + Photo Blob Storage ───────────────────────────────
+
+async function fetchImageAsArrayBuffer(
+  url: string
+): Promise<{ buffer: ArrayBuffer; mimeType: string } | null> {
+  if (!url || typeof fetch === "undefined") return null;
+  try {
+    const res = await fetch(url, { mode: "cors", cache: "force-cache" });
+    if (!res.ok) return null;
+    const buffer = await res.arrayBuffer();
+    if (!buffer || buffer.byteLength === 0) return null;
+    const mimeType = res.headers.get("content-type") || "image/jpeg";
+    return { buffer, mimeType };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Records an opened spare part (public or admin) and keeps strictly the last 10
+ * opened items per scope, along with their cached photo binary buffers in IndexedDB.
+ * Notifies the Service Worker to cache the item's view page and keep the last 10 pages.
+ */
+export async function recordOpenedItem(
+  scope: "public" | "admin",
+  item: PublicInventoryItem | InventoryItem
+): Promise<void> {
+  if (!isIndexedDBAvailable() || !item?.id) return;
+
+  try {
+    const db = await openOfflineDb();
+    const key = `${scope}:${item.id}`;
+    const now = Date.now();
+
+    // 1. Upsert into openedItems and prune oldest beyond MAX_OPENED_ITEMS (10)
+    const tx = db.transaction("openedItems", "readwrite");
+    const store = tx.objectStore("openedItems");
+
+    const record: OpenedItemRecord = {
+      key,
+      id: item.id,
+      scope,
+      item,
+      openedAt: now,
+    };
+    store.put(record);
+
+    const allRecords = (await idbRequest(store.getAll())) as OpenedItemRecord[];
+    const scoped = allRecords
+      .filter((r) => r.scope === scope)
+      .sort((a, b) => b.openedAt - a.openedAt);
+
+    const keepIds = new Set(scoped.slice(0, MAX_OPENED_ITEMS).map((r) => r.id));
+    const toRemove = scoped.slice(MAX_OPENED_ITEMS);
+
+    for (const old of toRemove) {
+      store.delete(old.key);
+    }
+    await txDone(tx);
+
+    // Collect all item IDs still kept across both scopes so shared photo cache doesn't delete active items
+    const allKeptIds = new Set<string>(keepIds);
+    for (const r of allRecords) {
+      if (r.scope !== scope) {
+        allKeptIds.add(r.id);
+      }
+    }
+
+    // 2. Prune photos belonging to evicted items
+    await pruneUnreferencedPhotos(allKeptIds);
+
+    // 3. Download and persist front & back photos into IndexedDB itemPhotos (when online)
+    const frontDetailUrl = getOptimizedImageUrl(item.frontImage, {
+      width: 800,
+      quality: "auto:good",
+    });
+    const backDetailUrl = item.backImage
+      ? getOptimizedImageUrl(item.backImage, { width: 800, quality: "auto:good" })
+      : null;
+
+    const imageUrlsToCache: string[] = [];
+    if (frontDetailUrl) imageUrlsToCache.push(frontDetailUrl);
+    if (item.frontImage && item.frontImage !== frontDetailUrl) {
+      imageUrlsToCache.push(item.frontImage);
+    }
+    if (backDetailUrl) imageUrlsToCache.push(backDetailUrl);
+    if (item.backImage && item.backImage !== backDetailUrl) {
+      imageUrlsToCache.push(item.backImage);
+    }
+
+    // Tell Service Worker to retain page & photos for the kept items
+    notifyServiceWorkerOpenedItem(scope, item.id, Array.from(keepIds), imageUrlsToCache);
+
+    // Fetch and store photo bytes in IndexedDB when online
+    if (typeof navigator === "undefined" || navigator.onLine) {
+      const variantsToSave: Array<{
+        variant: StoredPhotoRecord["variant"];
+        url: string;
+      }> = [];
+
+      if (frontDetailUrl) {
+        variantsToSave.push({ variant: "front_detail", url: frontDetailUrl });
+      }
+      if (item.frontImage) {
+        variantsToSave.push({ variant: "front_full", url: item.frontImage });
+      }
+      if (backDetailUrl) {
+        variantsToSave.push({ variant: "back_detail", url: backDetailUrl });
+      }
+      if (item.backImage) {
+        variantsToSave.push({ variant: "back_full", url: item.backImage });
+      }
+
+      // Check which variants aren't already cached with the same URL
+      const existingPhotos = await getPhotosForItem(item.id);
+      const existingByVariant = new Map(existingPhotos.map((p) => [p.variant, p]));
+
+      await Promise.all(
+        variantsToSave.map(async ({ variant, url }) => {
+          const existing = existingByVariant.get(variant);
+          if (existing && existing.url === url && existing.buffer?.byteLength > 0) {
+            return;
+          }
+          const fetched = await fetchImageAsArrayBuffer(url);
+          if (!fetched) return;
+
+          const db2 = await openOfflineDb();
+          const photoTx = db2.transaction("itemPhotos", "readwrite");
+          photoTx.objectStore("itemPhotos").put({
+            key: `${item.id}:${variant}`,
+            itemId: item.id,
+            variant,
+            url,
+            buffer: fetched.buffer,
+            mimeType: fetched.mimeType,
+            savedAt: Date.now(),
+          } satisfies StoredPhotoRecord);
+          await txDone(photoTx);
+        })
+      );
+    }
+  } catch (err) {
+    console.debug("[OfflineDB] recordOpenedItem failed:", err);
+  }
+}
+
+async function pruneUnreferencedPhotos(keepIds: Set<string>): Promise<void> {
+  if (!isIndexedDBAvailable()) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("itemPhotos", "readwrite");
+    const store = tx.objectStore("itemPhotos");
+    const allPhotos = (await idbRequest(store.getAll())) as StoredPhotoRecord[];
+    for (const p of allPhotos) {
+      if (!keepIds.has(p.itemId)) {
+        store.delete(p.key);
+      }
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function getOpenedItems(
+  scope: "public" | "admin"
+): Promise<OpenedItemRecord[]> {
+  if (!isIndexedDBAvailable()) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("openedItems", "readonly");
+    const all = (await idbRequest(tx.objectStore("openedItems").getAll())) as OpenedItemRecord[];
+    return all
+      .filter((r) => r.scope === scope)
+      .sort((a, b) => b.openedAt - a.openedAt)
+      .slice(0, MAX_OPENED_ITEMS);
+  } catch {
+    return [];
+  }
+}
+
+export async function getOpenedItemById(
+  scope: "public" | "admin",
+  id: string
+): Promise<PublicInventoryItem | InventoryItem | null> {
+  if (!isIndexedDBAvailable() || !id) return null;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("openedItems", "readonly");
+    const rec = (await idbRequest(
+      tx.objectStore("openedItems").get(`${scope}:${id}`)
+    )) as OpenedItemRecord | undefined;
+    return rec?.item ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getPhotosForItem(itemId: string): Promise<StoredPhotoRecord[]> {
+  if (!isIndexedDBAvailable() || !itemId) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("itemPhotos", "readonly");
+    const index = tx.objectStore("itemPhotos").index("itemId");
+    const rows = (await idbRequest(index.getAll(itemId))) as StoredPhotoRecord[];
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Returns temporary Object URLs for an item's cached photos stored in IndexedDB.
+ * Caller must revoke the returned URLs on unmount via URL.revokeObjectURL().
+ */
+export async function getOfflinePhotoObjectUrls(itemId: string): Promise<{
+  frontDetailUrl?: string;
+  frontFullUrl?: string;
+  backDetailUrl?: string;
+  backFullUrl?: string;
+  revokeAll: () => void;
+}> {
+  const createdUrls: string[] = [];
+  const revokeAll = () => {
+    for (const u of createdUrls) {
+      try {
+        URL.revokeObjectURL(u);
+      } catch {}
+    }
+  };
+
+  if (!isIndexedDBAvailable() || !itemId || typeof URL === "undefined") {
+    return { revokeAll };
+  }
+
+  try {
+    const photos = await getPhotosForItem(itemId);
+    const result: {
+      frontDetailUrl?: string;
+      frontFullUrl?: string;
+      backDetailUrl?: string;
+      backFullUrl?: string;
+    } = {};
+
+    for (const p of photos) {
+      if (!p.buffer || p.buffer.byteLength === 0) continue;
+      const blob = new Blob([p.buffer], { type: p.mimeType || "image/jpeg" });
+      const objUrl = URL.createObjectURL(blob);
+      createdUrls.push(objUrl);
+
+      if (p.variant === "front_detail") result.frontDetailUrl = objUrl;
+      else if (p.variant === "front_full") result.frontFullUrl = objUrl;
+      else if (p.variant === "back_detail") result.backDetailUrl = objUrl;
+      else if (p.variant === "back_full") result.backFullUrl = objUrl;
+    }
+
+    return { ...result, revokeAll };
+  } catch {
+    revokeAll();
+    return { revokeAll };
+  }
+}
+
+function notifyServiceWorkerOpenedItem(
+  scope: "public" | "admin",
+  id: string,
+  keepIds: string[],
+  imageUrls: string[]
+) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  const pagePrefix = scope === "admin" ? "/admin/inventory/" : "/item/";
+  const pageUrl = `${pagePrefix}${id}`;
+  const keepUrls = keepIds.map((keptId) => `${pagePrefix}${keptId}`);
+
+  const sendMessage = (worker: ServiceWorker | null | undefined) => {
+    if (!worker) return;
+    try {
+      worker.postMessage({
+        type: "CACHE_OPENED_ITEM",
+        scope,
+        id,
+        pageUrl,
+        keepUrls,
+        imageUrls,
+        maxOpened: MAX_OPENED_ITEMS,
+      });
+    } catch {}
+  };
+
+  if (navigator.serviceWorker.controller) {
+    sendMessage(navigator.serviceWorker.controller);
+  } else {
+    navigator.serviceWorker.ready
+      .then((reg) => sendMessage(reg.active))
+      .catch(() => {});
+  }
+}

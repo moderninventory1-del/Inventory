@@ -2,12 +2,13 @@
 // src/components/public/ItemCard.tsx
 // Public inventory card — no box location exposed
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Tv2 } from "lucide-react";
 import type { PublicInventoryItem } from "@/types";
 import { formatDate, getOptimizedImageUrl } from "@/lib/utils";
+import { getOfflinePhotoObjectUrls } from "@/lib/offline-db";
 
 interface ItemCardProps {
   item: PublicInventoryItem;
@@ -16,6 +17,36 @@ interface ItemCardProps {
 
 export default function ItemCard({ item, priority = false }: ItemCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
+  const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!imgError) return;
+    let active = true;
+    let cleanup = () => {};
+
+    getOfflinePhotoObjectUrls(item.id).then((res) => {
+      if (!active) {
+        res.revokeAll();
+        return;
+      }
+      cleanup = res.revokeAll;
+      const fallback = res.frontDetailUrl || res.frontFullUrl || null;
+      if (fallback) {
+        setOfflineThumbUrl(fallback);
+        setImgError(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      cleanup();
+    };
+  }, [imgError, item.id]);
+
+  const imageSrc =
+    offlineThumbUrl ||
+    getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" });
 
   return (
     <Link
@@ -42,7 +73,7 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
             flexShrink: 0,
           }}
         >
-          {!imgLoaded && (
+          {!imgLoaded && !imgError && (
             <div
               className="skeleton"
               style={{
@@ -52,22 +83,46 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
               }}
             />
           )}
-          <Image
-            src={getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" })}
-            alt={`${item.brand.name} ${item.modelNumber}`}
-            fill
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-            style={{
-              objectFit: "contain",
-              padding: "16px",
-              opacity: imgLoaded ? 1 : 0,
-              transition: "opacity 240ms ease-out",
-            }}
-            loading={priority ? "eager" : "lazy"}
-            priority={priority}
-            unoptimized
-            onLoad={() => setImgLoaded(true)}
-          />
+          {imgError ? (
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "6px",
+                color: "var(--color-text-muted)",
+                fontSize: "11.5px",
+                fontWeight: 600,
+              }}
+            >
+              <Tv2 size={28} strokeWidth={1.5} />
+              <span>Photo cached online</span>
+            </div>
+          ) : (
+            <Image
+              src={imageSrc}
+              alt={`${item.brand.name} ${item.modelNumber}`}
+              fill
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              style={{
+                objectFit: "contain",
+                padding: "16px",
+                opacity: imgLoaded ? 1 : 0,
+                transition: "opacity 240ms ease-out",
+              }}
+              loading={priority ? "eager" : "lazy"}
+              priority={priority}
+              unoptimized
+              onLoad={() => setImgLoaded(true)}
+              onError={() => {
+                setImgError(true);
+                setImgLoaded(true);
+              }}
+            />
+          )}
           {/* Category badge overlay */}
           <div
             style={{

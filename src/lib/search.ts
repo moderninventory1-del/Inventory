@@ -57,7 +57,7 @@ export async function searchPublicInventory({
       where: {
         id: extractedId,
         isDeleted: false,
-        ...(category ? { category: category as any } : {}),
+        ...(category ? { category } : {}),
         ...(brandId ? { brandId } : {}),
       },
       select: {
@@ -90,7 +90,7 @@ export async function searchPublicInventory({
   if (!cleanSearch || !regex) {
     const where = {
       isDeleted: false,
-      ...(category ? { category: category as any } : {}),
+      ...(category ? { category } : {}),
       ...(brandId ? { brandId } : {}),
     };
 
@@ -130,7 +130,7 @@ export async function searchPublicInventory({
   // Forward subsequence search with Model Matches FIRST, then Description matches
   const offset = cursor ? parseInt(cursor, 10) || 0 : 0;
   const conditions = ['i."isDeleted" = false'];
-  const params: any[] = [];
+  const params: string[] = [];
   let paramIdx = 1;
 
   if (category) {
@@ -166,6 +166,7 @@ export async function searchPublicInventory({
       i."createdAt",
       i."updatedAt",
       json_build_object('id', b.id, 'name', b.name) as brand,
+      COUNT(*) OVER()::int as "totalCount",
       CASE
         WHEN i."modelNumber" ILIKE $${pSearch} THEN 1
         WHEN i."modelNumber" ~* $${pRegex} THEN 2
@@ -181,15 +182,21 @@ export async function searchPublicInventory({
     LIMIT ${limit + 1} OFFSET ${offset};
   `;
 
-  const rawRows = (await prisma.$queryRawUnsafe(sql, ...params)) as any[];
+  const rawRows = (await prisma.$queryRawUnsafe(sql, ...params)) as Record<string, unknown>[];
+  const total =
+    !cursor ? (rawRows.length > 0 ? Number(rawRows[0].totalCount ?? 0) : 0) : undefined;
   const hasMore = rawRows.length > limit;
-  const items = hasMore ? rawRows.slice(0, limit) : rawRows;
+  const items = (hasMore ? rawRows.slice(0, limit) : rawRows).map((row) => {
+    const rest = { ...row };
+    delete rest.totalCount;
+    return rest;
+  });
   const nextCursor = hasMore ? String(offset + limit) : null;
 
   return {
     items: items as PublicInventoryItem[],
     nextCursor,
-    total: items.length,
+    ...(total !== undefined ? { total } : {}),
   };
 }
 
@@ -207,6 +214,7 @@ export async function searchAdminInventory({
   limit = 15,
 }: AdminSearchOptions): Promise<PaginatedResponse<InventoryItem>> {
   const cleanSearch = search.trim();
+  const cleanBox = box ? box.toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   const extractedId = extractItemIdFromQuery(cleanSearch);
 
   // If query is or contains a direct Item ID or URL from user/admin panel, resolve immediately!
@@ -216,23 +224,27 @@ export async function searchAdminInventory({
         id: extractedId,
         isDeleted:
           status === "deleted" ? true : status === "active" ? false : undefined,
-        ...(category ? { category: category as any } : {}),
+        ...(category ? { category } : {}),
         ...(brandId ? { brandId } : {}),
       },
       include: { brand: true },
     });
 
-    if (directItem) {
+    if (
+      directItem &&
+      (!cleanBox ||
+        (directItem.boxLocation || "").toLowerCase().replace(/[^a-z0-9]/g, "") === cleanBox)
+    ) {
       return {
         items: [directItem as unknown as InventoryItem],
         nextCursor: null,
+        total: 1,
       };
     }
   }
 
   const effectiveSearch = extractedId || cleanSearch;
   const regex = buildForwardSubsequenceRegex(effectiveSearch);
-  const cleanBox = box ? box.toLowerCase().replace(/[^a-z0-9]/g, "") : "";
   const sortDirection: "asc" | "desc" = sort === "oldest" ? "asc" : "desc";
 
   // If no search query and no box filter, use standard Prisma query
@@ -240,7 +252,7 @@ export async function searchAdminInventory({
     const where = {
       isDeleted:
         status === "deleted" ? true : status === "active" ? false : undefined,
-      ...(category ? { category: category as any } : {}),
+      ...(category ? { category } : {}),
       ...(brandId ? { brandId } : {}),
     };
 
@@ -253,25 +265,32 @@ export async function searchAdminInventory({
           ]
         : [{ createdAt: sortDirection }];
 
-    const rawItems = await prisma.inventoryItem.findMany({
-      where,
-      take: limit + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      orderBy,
-      include: { brand: true },
-    });
+    const [total, rawItems] = await Promise.all([
+      cursor ? Promise.resolve(undefined) : prisma.inventoryItem.count({ where }),
+      prisma.inventoryItem.findMany({
+        where,
+        take: limit + 1,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        orderBy,
+        include: { brand: true },
+      }),
+    ]);
 
     const hasMore = rawItems.length > limit;
     const items = hasMore ? rawItems.slice(0, limit) : rawItems;
     const nextCursor = hasMore ? items[items.length - 1].id : null;
 
-    return { items: items as unknown as InventoryItem[], nextCursor };
+    return {
+      items: items as unknown as InventoryItem[],
+      nextCursor,
+      ...(total !== undefined ? { total } : {}),
+    };
   }
 
   // Raw query when forward-subsequence search OR box filter is active
   const offset = cursor ? parseInt(cursor, 10) || 0 : 0;
   const conditions: string[] = [];
-  const params: any[] = [];
+  const params: string[] = [];
   let paramIdx = 1;
 
   if (status === "deleted") {
@@ -301,7 +320,7 @@ export async function searchAdminInventory({
   const hasSearch = Boolean(effectiveSearch && regex);
   let rankSelect = "1 as rank";
 
-  if (hasSearch) {
+  if (effectiveSearch && regex) {
     const rawPattern = `%${effectiveSearch}%`;
     const pSearch = paramIdx++;
     const pRegex = paramIdx++;
@@ -348,6 +367,7 @@ export async function searchAdminInventory({
       i."createdAt",
       i."updatedAt",
       json_build_object('id', b.id, 'name', b.name) as brand,
+      COUNT(*) OVER()::int as "totalCount",
       ${rankSelect}
     FROM "InventoryItem" i
     LEFT JOIN "Brand" b ON i."brandId" = b.id
@@ -360,10 +380,20 @@ export async function searchAdminInventory({
     LIMIT ${limit + 1} OFFSET ${offset};
   `;
 
-  const rawRows = (await prisma.$queryRawUnsafe(sql, ...params)) as any[];
+  const rawRows = (await prisma.$queryRawUnsafe(sql, ...params)) as Record<string, unknown>[];
+  const total =
+    !cursor ? (rawRows.length > 0 ? Number(rawRows[0].totalCount ?? 0) : 0) : undefined;
   const hasMore = rawRows.length > limit;
-  const items = hasMore ? rawRows.slice(0, limit) : rawRows;
+  const items = (hasMore ? rawRows.slice(0, limit) : rawRows).map((row) => {
+    const rest = { ...row };
+    delete rest.totalCount;
+    return rest;
+  });
   const nextCursor = hasMore ? String(offset + limit) : null;
 
-  return { items: items as unknown as InventoryItem[], nextCursor };
+  return {
+    items: items as unknown as InventoryItem[],
+    nextCursor,
+    ...(total !== undefined ? { total } : {}),
+  };
 }

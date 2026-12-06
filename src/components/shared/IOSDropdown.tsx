@@ -2,9 +2,21 @@
 // src/components/shared/IOSDropdown.tsx
 // Premium iOS-inspired filter dropdown — Portal-rendered bottom sheet on mobile, smart-boundary popover on desktop
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, Check, Search, X } from "lucide-react";
+import { ChevronDown, Check, Search, X, Loader2 } from "lucide-react";
+
+const emptySubscribe = () => () => {};
+const getTrue = () => true;
+const getFalse = () => false;
+
+function subscribeResize(callback: () => void) {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+}
+function getIsMobileSnapshot() {
+  return window.innerWidth < 768;
+}
 
 export interface IOSDropdownOption {
   value: string;
@@ -20,6 +32,8 @@ interface IOSDropdownProps {
   icon?: React.ReactNode;
   hideAllOption?: boolean;
   defaultValue?: string;
+  isLoading?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export default function IOSDropdown({
@@ -31,14 +45,15 @@ export default function IOSDropdown({
   icon,
   hideAllOption = false,
   defaultValue,
+  isLoading = false,
+  onOpenChange,
 }: IOSDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [isExpandedToTop, setIsExpandedToTop] = useState(false);
-  const [isMobile, setIsMobile] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  const [visualViewportHeight, setVisualViewportHeight] = useState<number | null>(null);
+  const mounted = useSyncExternalStore(emptySubscribe, getTrue, getFalse);
+  const isMobile = useSyncExternalStore(subscribeResize, getIsMobileSnapshot, getFalse);
 
   const [popoverCoords, setPopoverCoords] = useState<{
     top?: number;
@@ -55,21 +70,36 @@ export default function IOSDropdown({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const mobileSearchFormRef = useRef<HTMLFormElement | null>(null);
 
-  const handleDismissKeyboard = () => {
+  const handleDismissKeyboard = useCallback(() => {
     searchInputRef.current?.blur();
     desktopSearchInputRef.current?.blur();
     if (typeof document !== "undefined") {
       (document.activeElement as HTMLElement)?.blur?.();
     }
-  };
+  }, []);
 
-  // Automatically dismiss mobile sheet keyboard when tapping outside search form
+  const closeDropdown = useCallback(() => {
+    handleDismissKeyboard();
+    setSearchFilter("");
+    setIsSearchFocused(false);
+    setIsExpandedToTop(false);
+    setIsOpen(false);
+  }, [handleDismissKeyboard]);
+
+  // Automatically dismiss mobile sheet keyboard when tapping outside search form (except option buttons)
   useEffect(() => {
     const handlePointerDownOutside = (e: Event) => {
       if (!isSearchFocused && document.activeElement !== searchInputRef.current) return;
 
       const target = e.target as Node | null;
       if (!target) return;
+
+      // Never collapse keyboard on touchstart when user is tapping an option item;
+      // shrinking the keyboard/viewport mid-tap shifts coordinates before click fires.
+      if (target instanceof Element && target.closest('[data-ios-option="true"]')) {
+        return;
+      }
+
       if (mobileSearchFormRef.current && !mobileSearchFormRef.current.contains(target)) {
         handleDismissKeyboard();
         setIsSearchFocused(false);
@@ -82,31 +112,22 @@ export default function IOSDropdown({
       document.removeEventListener("mousedown", handlePointerDownOutside, true);
       document.removeEventListener("touchstart", handlePointerDownOutside, true);
     };
-  }, [isSearchFocused]);
+  }, [isSearchFocused, handleDismissKeyboard]);
 
-  // Client mount check + screen & visualViewport detection
+  // Notify parent when dropdown opens/closes, and guarantee cleanup on unmount
+  const onOpenChangeRef = useRef(onOpenChange);
+  const isOpenRef = useRef(isOpen);
   useEffect(() => {
-    setMounted(true);
-    const checkScreen = () => {
-      setIsMobile(window.innerWidth < 768);
-      if (typeof window !== "undefined" && window.visualViewport) {
-        setVisualViewportHeight(window.visualViewport.height);
-      }
-    };
-    checkScreen();
-    window.addEventListener("resize", checkScreen);
-
-    const vv = typeof window !== "undefined" ? window.visualViewport : null;
-    if (vv) {
-      vv.addEventListener("resize", checkScreen);
-      vv.addEventListener("scroll", checkScreen);
-    }
-
+    onOpenChangeRef.current = onOpenChange;
+  }, [onOpenChange]);
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    onOpenChangeRef.current?.(isOpen);
+  }, [isOpen]);
+  useEffect(() => {
     return () => {
-      window.removeEventListener("resize", checkScreen);
-      if (vv) {
-        vv.removeEventListener("resize", checkScreen);
-        vv.removeEventListener("scroll", checkScreen);
+      if (isOpenRef.current) {
+        onOpenChangeRef.current?.(false);
       }
     };
   }, []);
@@ -173,12 +194,12 @@ export default function IOSDropdown({
         desktopPopoverRef.current &&
         !desktopPopoverRef.current.contains(target)
       ) {
-        setIsOpen(false);
+        closeDropdown();
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsOpen(false);
+      if (e.key === "Escape") closeDropdown();
     };
 
     document.addEventListener("mousedown", handleOutsideClick);
@@ -187,12 +208,11 @@ export default function IOSDropdown({
       document.removeEventListener("mousedown", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen, isMobile]);
+  }, [isOpen, isMobile, closeDropdown]);
 
   // Track scroll and resize when desktop popover is open
   useEffect(() => {
     if (isOpen && !isMobile) {
-      updateCoords();
       window.addEventListener("scroll", updateCoords, true);
       window.addEventListener("resize", updateCoords);
       return () => {
@@ -216,11 +236,8 @@ export default function IOSDropdown({
   // Focus search input when opened (desktop only to prevent unwanted auto-keyboard on mobile)
   useEffect(() => {
     if (isOpen && !isMobile && desktopSearchInputRef.current) {
-      setTimeout(() => desktopSearchInputRef.current?.focus(), 80);
-    } else if (!isOpen) {
-      setSearchFilter("");
-      setIsSearchFocused(false);
-      setIsExpandedToTop(false);
+      const timer = setTimeout(() => desktopSearchInputRef.current?.focus(), 80);
+      return () => clearTimeout(timer);
     }
   }, [isOpen, isMobile]);
 
@@ -229,15 +246,20 @@ export default function IOSDropdown({
       e.preventDefault();
       e.stopPropagation();
     }
+    if (isOpen) {
+      closeDropdown();
+      return;
+    }
     const mobile = window.innerWidth < 768;
-    setIsMobile(mobile);
-    if (!mobile && !isOpen) {
+    if (mobile) {
+      handleDismissKeyboard();
+    } else {
       updateCoords();
     }
-    if (isOpen) {
-      setIsExpandedToTop(false);
-    }
-    setIsOpen((prev) => !prev);
+    setSearchFilter("");
+    setIsSearchFocused(false);
+    setIsExpandedToTop(false);
+    setIsOpen(true);
   };
 
   const defaultAll = allLabel ?? `All ${label}s`;
@@ -254,10 +276,8 @@ export default function IOSDropdown({
   );
 
   const handleSelect = (val: string) => {
-    handleDismissKeyboard();
-    setIsExpandedToTop(false);
+    closeDropdown();
     onChange(val);
-    setIsOpen(false);
   };
 
   return (
@@ -265,6 +285,7 @@ export default function IOSDropdown({
       {/* ── Trigger Pill Button ── */}
       <button
         type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onClick={handleToggle}
         className="ios-dropdown-trigger"
         aria-haspopup="listbox"
@@ -295,10 +316,14 @@ export default function IOSDropdown({
           whiteSpace: "nowrap",
         }}
       >
-        {icon && (
-          <span style={{ display: "flex", alignItems: "center", opacity: isSelected ? 1 : 0.7 }}>
-            {icon}
-          </span>
+        {isLoading ? (
+          <Loader2 size={12} className="animate-spin" style={{ color: "var(--color-accent)" }} />
+        ) : (
+          icon && (
+            <span style={{ display: "flex", alignItems: "center", opacity: isSelected ? 1 : 0.7 }}>
+              {icon}
+            </span>
+          )
         )}
         <span style={{ letterSpacing: "0.01em" }}>{displayLabel}</span>
         <ChevronDown
@@ -315,6 +340,7 @@ export default function IOSDropdown({
       {mounted && isOpen && !isMobile && createPortal(
         <div
           ref={desktopPopoverRef}
+          data-ios-dropdown-portal="true"
           className="ios-desktop-popover card"
           style={{
             position: "fixed",
@@ -370,6 +396,7 @@ export default function IOSDropdown({
                 {Boolean(searchFilter) && (
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setSearchFilter("");
                       desktopSearchInputRef.current?.focus();
@@ -404,6 +431,8 @@ export default function IOSDropdown({
             {!hideAllOption && (!searchFilter || defaultAll.toLowerCase().includes(searchFilter.toLowerCase().trim())) && (
               <button
                 type="button"
+                data-ios-option="true"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => handleSelect("")}
                 className="ios-option-item"
                 style={{
@@ -434,6 +463,8 @@ export default function IOSDropdown({
                 <button
                   key={opt.value}
                   type="button"
+                  data-ios-option="true"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => handleSelect(opt.value)}
                   className="ios-option-item"
                   style={{
@@ -461,10 +492,17 @@ export default function IOSDropdown({
               );
             })}
 
-            {filteredOptions.length === 0 && (
-              <p style={{ padding: "12px", fontSize: "12px", color: "var(--color-text-muted)", textAlign: "center" }}>
-                No {label.toLowerCase()} found
-              </p>
+            {isLoading && filteredOptions.length === 0 ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px", padding: "14px", fontSize: "12px", color: "var(--color-text-muted)" }}>
+                <Loader2 size={13} className="animate-spin" style={{ color: "var(--color-accent)" }} />
+                <span>Loading {label.toLowerCase()}s…</span>
+              </div>
+            ) : (
+              filteredOptions.length === 0 && (
+                <p style={{ padding: "12px", fontSize: "12px", color: "var(--color-text-muted)", textAlign: "center" }}>
+                  No {label.toLowerCase()} found
+                </p>
+              )
             )}
           </div>
         </div>,
@@ -475,6 +513,7 @@ export default function IOSDropdown({
       {isOpen && isMobile && mounted && (() => {
         return createPortal(
           <div
+            data-ios-dropdown-portal="true"
             style={{
               position: "fixed",
               top: 0,
@@ -494,9 +533,7 @@ export default function IOSDropdown({
             }}
             onClick={(e) => {
               if (e.target === e.currentTarget) {
-                handleDismissKeyboard();
-                setIsExpandedToTop(false);
-                setIsOpen(false);
+                closeDropdown();
               }
             }}
           >
@@ -555,11 +592,7 @@ export default function IOSDropdown({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    handleDismissKeyboard();
-                    setIsExpandedToTop(false);
-                    setIsOpen(false);
-                  }}
+                  onClick={closeDropdown}
                   style={{
                     background: "rgba(0,0,0,0.06)",
                     border: "none",
@@ -652,6 +685,7 @@ export default function IOSDropdown({
                     {Boolean(searchFilter) && (
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => {
                           setSearchFilter("");
                           searchInputRef.current?.focus();
@@ -722,6 +756,7 @@ export default function IOSDropdown({
                 style={{
                   overflowY: "auto",
                   WebkitOverflowScrolling: "touch",
+                  overscrollBehavior: "contain",
                   flex: 1,
                   minHeight: options.length > 5 ? "120px" : "auto",
                   maxHeight: options.length > 5 ? "none" : "52vh",
@@ -735,6 +770,8 @@ export default function IOSDropdown({
                 {!hideAllOption && (!searchFilter || defaultAll.toLowerCase().includes(searchFilter.toLowerCase().trim())) && (
                   <button
                     type="button"
+                    data-ios-option="true"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => handleSelect("")}
                     style={{
                       display: "flex",
@@ -763,6 +800,8 @@ export default function IOSDropdown({
                     <button
                       key={opt.value}
                       type="button"
+                      data-ios-option="true"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => handleSelect(opt.value)}
                       style={{
                         display: "flex",
@@ -786,10 +825,17 @@ export default function IOSDropdown({
                   );
                 })}
 
-                {filteredOptions.length === 0 && (
-                  <div style={{ textAlign: "center", padding: "36px 0", color: "var(--color-text-muted)", fontSize: "14px" }}>
-                    No {label.toLowerCase()} found
+                {isLoading && filteredOptions.length === 0 ? (
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", padding: "36px 0", color: "var(--color-text-muted)", fontSize: "14px" }}>
+                    <Loader2 size={16} className="animate-spin" style={{ color: "var(--color-accent)" }} />
+                    <span>Loading {label.toLowerCase()}s…</span>
                   </div>
+                ) : (
+                  filteredOptions.length === 0 && (
+                    <div style={{ textAlign: "center", padding: "36px 0", color: "var(--color-text-muted)", fontSize: "14px" }}>
+                      No {label.toLowerCase()} found
+                    </div>
+                  )
                 )}
               </div>
             </div>

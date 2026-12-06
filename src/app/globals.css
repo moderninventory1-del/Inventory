@@ -453,5 +453,32 @@ h6 {
 }
 
 .animate-fade-in {
-  animation: fadeIn 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes filterBarSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.filter-progress-track {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 100px;
+  background: rgba(37, 99, 235, 0.12);
+  margin-top: 8px;
+}
+
+.filter-progress-indicator {
+  height: 100%;
+  width: 35%;
+  border-radius: 100px;
+  background: linear-gradient(90deg, transparent 0%, var(--color-accent) 50%, transparent 100%);
+  animation: filterBarSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }

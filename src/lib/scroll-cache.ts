@@ -6,6 +6,7 @@ export interface InventoryScrollCache<T> {
   items: T[];
   cursor: string | null;
   scrollY: number;
+  total?: number;
 }
 
 export function getScrollCache<T>(
@@ -36,7 +37,8 @@ export function saveScrollCache<T>(
   cacheKey: string,
   items: T[],
   cursor: string | null,
-  scrollY: number
+  scrollY: number,
+  total?: number
 ) {
   if (typeof window === "undefined") return;
   try {
@@ -45,6 +47,7 @@ export function saveScrollCache<T>(
       items,
       cursor,
       scrollY: Math.max(0, Math.round(scrollY)),
+      ...(typeof total === "number" ? { total } : {}),
     };
     sessionStorage.setItem(storageKey, JSON.stringify(data));
   } catch {

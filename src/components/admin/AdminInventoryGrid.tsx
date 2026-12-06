@@ -1,71 +1,128 @@
 "use client";
 // src/components/admin/AdminInventoryGrid.tsx
-// Admin inventory grid — preloads next 15 items when scrolling to 10th item
-// Preserves loaded items and scroll position across back-navigation
+// Admin inventory grid with immediate skeleton transitions, live count updates, and scroll restoration
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import AdminItemCard from "./AdminItemCard";
 import AdminItemCardSkeleton from "./AdminItemCardSkeleton";
 import type { InventoryItem, PaginatedResponse } from "@/types";
-import { Loader2, PackageSearch } from "lucide-react";
+import { Loader2, PackageSearch, RotateCcw, AlertCircle } from "lucide-react";
 import { getScrollCache, saveScrollCache, clearScrollCache } from "@/lib/scroll-cache";
+import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
+import {
+  getAllAdminItems,
+  seedAdminItemsIfEmpty,
+  type BrandRecord,
+  type CategoryRecord,
+} from "@/lib/offline-db";
+import { searchOfflineAdminItems } from "@/lib/offline-search";
 
 interface AdminInventoryGridProps {
   initialData: PaginatedResponse<InventoryItem>;
-  search: string;
-  category: string;
-  brandId: string;
+  search?: string;
+  category?: string;
+  brandId?: string;
   box?: string;
-  status: string;
-  showDeleted: boolean;
+  status?: string;
+  showDeleted?: boolean;
   sort?: string;
+  brands?: BrandRecord[];
+  categories?: CategoryRecord[];
 }
 
 const ADMIN_STORAGE_KEY = "admin_inventory_scroll_cache";
 
+export function AdminInventorySkeletonGrid({ count = 6 }: { count?: number }) {
+  return (
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+        gap: "24px",
+      }}
+      aria-busy="true"
+      aria-label="Loading admin inventory items"
+    >
+      {Array.from({ length: count }).map((_, i) => (
+        <div
+          key={`skel-admin-${i}`}
+          className="animate-fade-in"
+          style={{ animationDelay: `${i * 35}ms` }}
+        >
+          <AdminItemCardSkeleton />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function AdminInventoryGrid({
   initialData,
-  search,
-  category,
-  brandId,
-  box,
-  status,
-  showDeleted,
-  sort,
+  brands = [],
+  categories = [],
 }: AdminInventoryGridProps) {
-  const cacheKey = `${search}|${category}|${brandId}|${box || ""}|${status}|${showDeleted}|${sort || ""}`;
+  const {
+    filters,
+    initialFiltersKey,
+    activeFiltersKey,
+    filterTrigger,
+    isFiltering,
+    setIsFiltering,
+    setTotalCount,
+    filterError,
+    setFilterError,
+    retryFilter,
+    resetFilters,
+  } = useInventoryFilter();
+  const { adminSyncVersion, syncAdminNow } = useOfflineSync();
 
-  // Initialize from cache if navigating back, otherwise use server initialData
+  const liveShowDeleted = filters.status === "deleted" || filters.status === "all";
+
+  // Initialize from cache ONLY when returning to matching initial filter and initialData is non-empty
   const [items, setItems] = useState<InventoryItem[]>(() => {
-    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, cacheKey);
-    if (cached && cached.items.length > 0) {
-      if (
-        initialData.items.length > 0 &&
-        cached.items[0]?.id !== initialData.items[0]?.id
-      ) {
-        return initialData.items;
-      }
+    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
+    if (
+      activeFiltersKey === initialFiltersKey &&
+      initialData.items.length > 0 &&
+      cached &&
+      cached.items.length > 0 &&
+      cached.items[0]?.id === initialData.items[0]?.id
+    ) {
       return cached.items;
     }
     return initialData.items;
   });
 
   const [cursor, setCursor] = useState<string | null>(() => {
-    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, cacheKey);
-    if (cached && cached.items.length > 0) {
-      if (
-        initialData.items.length > 0 &&
-        cached.items[0]?.id !== initialData.items[0]?.id
-      ) {
-        return initialData.nextCursor;
-      }
+    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
+    if (
+      activeFiltersKey === initialFiltersKey &&
+      initialData.items.length > 0 &&
+      cached &&
+      cached.items.length > 0 &&
+      cached.items[0]?.id === initialData.items[0]?.id
+    ) {
       return cached.cursor;
     }
     return initialData.nextCursor;
   });
 
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [hasError, setHasError] = useState(false);
+  // Sync server initialData updates safely without effect cascades
+  const [syncedInitialData, setSyncedInitialData] = useState(initialData);
+  if (syncedInitialData !== initialData) {
+    setSyncedInitialData(initialData);
+    if (filterTrigger.nonce === 0 && activeFiltersKey === initialFiltersKey) {
+      setItems(initialData.items);
+      setCursor(initialData.nextCursor);
+    }
+  }
+
+  // Key-scoped pagination flags reset automatically whenever activeFiltersKey changes
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
+  const [loadMoreErrorKey, setLoadMoreErrorKey] = useState<string | null>(null);
+  const isLoadingMore = !isFiltering && loadingMoreKey === activeFiltersKey;
+  const hasLoadMoreError = !isFiltering && loadMoreErrorKey === activeFiltersKey;
 
   // Trigger index: at 10 items (index 9 in a 15-item batch, or items.length - 6)
   const triggerIndex = Math.max(0, items.length - 6);
@@ -73,65 +130,256 @@ export default function AdminInventoryGrid({
   const bottomSentinelRef = useRef<HTMLDivElement | null>(null);
 
   const isRestoredRef = useRef(false);
-  const prevKeyRef = useRef(cacheKey);
+  const hasClientFetchedRef = useRef(false);
+  const filterAbortRef = useRef<AbortController | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+  const filterSeqRef = useRef(0);
+  const activeKeyRef = useRef(activeFiltersKey);
 
-  // Instant deletion handler — purges item from state in 0ms and updates cache
+  useEffect(() => {
+    activeKeyRef.current = activeFiltersKey;
+  }, [activeFiltersKey]);
+
+  const restoreScrollPosition = useCallback((targetY: number) => {
+    if (targetY <= 0) return () => {};
+    isRestoredRef.current = true;
+    const timers = [0, 20, 60, 140, 300].map((delay) =>
+      setTimeout(() => {
+        window.scrollTo({ top: targetY, behavior: "instant" });
+      }, delay)
+    );
+    return () => timers.forEach(clearTimeout);
+  }, []);
+
+  // Instant deletion handler — purges item from state in 0ms and updates cache & live total
   const handleItemDeleted = useCallback(
     (deletedId: string) => {
       setItems((prev) => {
         const next = prev.filter((i) => i.id !== deletedId);
-        saveScrollCache(ADMIN_STORAGE_KEY, cacheKey, next, cursor, window.scrollY);
+        saveScrollCache(ADMIN_STORAGE_KEY, activeFiltersKey, next, cursor, window.scrollY);
         return next;
       });
+      setTotalCount((prev) => Math.max(0, prev - 1));
       clearScrollCache("user_inventory_scroll_cache");
     },
-    [cacheKey, cursor]
+    [activeFiltersKey, cursor, setTotalCount]
   );
 
-  // Restore scroll position when returning back
+  // Restore scroll position when returning back on SSR mount
   useEffect(() => {
-    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, cacheKey);
+    if (filterTrigger.nonce !== 0) return;
+    const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
     const isFresh =
-      initialData.items.length === 0 ||
-      (cached && cached.items[0]?.id === initialData.items[0]?.id);
+      initialData.items.length > 0 &&
+      cached &&
+      cached.items.length > 0 &&
+      cached.items[0]?.id === initialData.items[0]?.id;
 
     if (cached && cached.scrollY > 0 && !isRestoredRef.current && isFresh) {
-      isRestoredRef.current = true;
-      const targetY = cached.scrollY;
-
-      // Multi-step instant scroll to override any default browser or Next.js scroll-to-top actions
-      const timers = [0, 20, 60, 140, 300].map((delay) =>
-        setTimeout(() => {
-          window.scrollTo({ top: targetY, behavior: "instant" });
-        }, delay)
-      );
-
-      return () => timers.forEach(clearTimeout);
+      return restoreScrollPosition(cached.scrollY);
     }
-  }, [cacheKey, initialData]);
+  }, [activeFiltersKey, initialData, filterTrigger.nonce, restoreScrollPosition]);
 
-  // When filters change explicitly, reset to initialData; also sync if initialData has new item
+  // Seed admin IndexedDB on first load and hydrate from local IndexedDB
   useEffect(() => {
-    if (prevKeyRef.current !== cacheKey) {
-      prevKeyRef.current = cacheKey;
-      isRestoredRef.current = false;
-      setItems(initialData.items);
-      setCursor(initialData.nextCursor);
-      setHasError(false);
-      saveScrollCache(ADMIN_STORAGE_KEY, cacheKey, initialData.items, initialData.nextCursor, 0);
-    } else if (
-      initialData.items.length > 0 &&
-      items.length > 0 &&
-      initialData.items[0]?.id !== items[0]?.id
-    ) {
-      setItems(initialData.items);
-      setCursor(initialData.nextCursor);
-      saveScrollCache(ADMIN_STORAGE_KEY, cacheKey, initialData.items, initialData.nextCursor, 0);
+    let cancelled = false;
+
+    async function hydrateAdminOfflineDb() {
+      if (initialData.items.length > 0) {
+        await seedAdminItemsIfEmpty(initialData.items, brands, categories);
+      }
+
+      const dbItems = await getAllAdminItems();
+      if (cancelled || dbItems.length === 0) return;
+
+      const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
+      const localResult = searchOfflineAdminItems(dbItems, {
+        search: filters.search,
+        category: filters.category,
+        brandId: filters.brand,
+        box: filters.box,
+        status: filters.status,
+        sort: filters.sort,
+        limit: Math.max(15, cached?.items.length || 15),
+      });
+
+      if (cancelled) return;
+      setItems(localResult.items);
+      setCursor(localResult.nextCursor);
+      if (typeof localResult.total === "number") {
+        setTotalCount(localResult.total);
+      }
+      setFilterError(false);
     }
-  }, [initialData, cacheKey, items]);
 
-  // Debounced scroll listener to continuously save position
+    hydrateAdminOfflineDb();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    adminSyncVersion,
+    initialData,
+    brands,
+    categories,
+    activeFiltersKey,
+    filters.search,
+    filters.category,
+    filters.brand,
+    filters.box,
+    filters.status,
+    filters.sort,
+    setTotalCount,
+    setFilterError,
+  ]);
+
+  // IndexedDB-first filter search (with /api/admin/inventory fallback if local DB empty)
   useEffect(() => {
+    if (filterTrigger.nonce === 0) return;
+
+    loadMoreAbortRef.current?.abort();
+    filterAbortRef.current?.abort();
+    isRestoredRef.current = false;
+
+    const controller = new AbortController();
+    filterAbortRef.current = controller;
+    let cleanupScrollTimers: (() => void) | undefined;
+
+    // On external sync (browser back / router cache restore), check session cache first
+    if (filterTrigger.source === "external" && !hasClientFetchedRef.current) {
+      const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
+      if (cached && cached.items.length > 0) {
+        Promise.resolve().then(() => {
+          if (controller.signal.aborted) return;
+          setItems(cached.items);
+          setCursor(cached.cursor);
+          if (typeof cached.total === "number") {
+            setTotalCount(cached.total);
+          }
+          setFilterError(false);
+          setIsFiltering(false);
+          if (cached.scrollY > 0) {
+            cleanupScrollTimers = restoreScrollPosition(cached.scrollY);
+          }
+        });
+        return () => {
+          controller.abort();
+          cleanupScrollTimers?.();
+        };
+      }
+    }
+
+    hasClientFetchedRef.current = true;
+    const seq = ++filterSeqRef.current;
+
+    async function runOfflineFirstAdminFilter() {
+      if (filterTrigger.source === "external") {
+        setIsFiltering(true);
+        setFilterError(false);
+      }
+
+      const dbItems = await getAllAdminItems();
+      if (controller.signal.aborted || seq !== filterSeqRef.current) return;
+
+      if (dbItems.length > 0) {
+        const localData = searchOfflineAdminItems(dbItems, {
+          search: filters.search,
+          category: filters.category,
+          brandId: filters.brand,
+          box: filters.box,
+          status: filters.status,
+          sort: filters.sort,
+          limit: 15,
+        });
+        const resolvedTotal =
+          typeof localData.total === "number" ? localData.total : localData.items.length;
+
+        setItems(localData.items);
+        setCursor(localData.nextCursor);
+        setTotalCount(resolvedTotal);
+        saveScrollCache(
+          ADMIN_STORAGE_KEY,
+          activeFiltersKey,
+          localData.items,
+          localData.nextCursor,
+          0,
+          resolvedTotal
+        );
+        setLoadMoreErrorKey(null);
+        setFilterError(false);
+        setIsFiltering(false);
+        return;
+      }
+
+      const params = new URLSearchParams();
+      if (filters.search) params.set("search", filters.search);
+      if (filters.category) params.set("category", filters.category);
+      if (filters.brand) params.set("brand", filters.brand);
+      if (filters.box) params.set("box", filters.box);
+      if (filters.status) params.set("status", filters.status);
+      if (filters.sort && filters.sort !== "latest") params.set("sort", filters.sort);
+      params.set("limit", "15");
+
+      try {
+        const res = await fetch(`/api/admin/inventory?${params.toString()}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("Failed to fetch");
+        const data = (await res.json()) as PaginatedResponse<InventoryItem>;
+        if (controller.signal.aborted || seq !== filterSeqRef.current) return;
+
+        const resolvedTotal =
+          typeof data.total === "number" ? data.total : data.items.length;
+        setItems(data.items);
+        setCursor(data.nextCursor);
+        setTotalCount(resolvedTotal);
+        saveScrollCache(
+          ADMIN_STORAGE_KEY,
+          activeFiltersKey,
+          data.items,
+          data.nextCursor,
+          0,
+          resolvedTotal
+        );
+        setLoadMoreErrorKey(null);
+        setFilterError(false);
+        setIsFiltering(false);
+        void syncAdminNow();
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        if (seq !== filterSeqRef.current) return;
+        setFilterError(true);
+        setIsFiltering(false);
+      }
+    }
+
+    runOfflineFirstAdminFilter();
+
+    return () => {
+      controller.abort();
+      cleanupScrollTimers?.();
+    };
+  }, [
+    filterTrigger,
+    activeFiltersKey,
+    filters.search,
+    filters.category,
+    filters.brand,
+    filters.box,
+    filters.status,
+    filters.sort,
+    setIsFiltering,
+    setFilterError,
+    setTotalCount,
+    restoreScrollPosition,
+    syncAdminNow,
+  ]);
+
+  // Debounced scroll listener to continuously save position for Back navigation
+  useEffect(() => {
+    if (isFiltering || filterError) return;
+
     let timer: ReturnType<typeof setTimeout>;
     const handleScroll = () => {
       if (window.scrollY === 0 && isRestoredRef.current) {
@@ -139,7 +387,7 @@ export default function AdminInventoryGrid({
       }
       clearTimeout(timer);
       timer = setTimeout(() => {
-        saveScrollCache(ADMIN_STORAGE_KEY, cacheKey, items, cursor, window.scrollY);
+        saveScrollCache(ADMIN_STORAGE_KEY, activeFiltersKey, items, cursor, window.scrollY);
       }, 120);
     };
 
@@ -148,43 +396,113 @@ export default function AdminInventoryGrid({
       clearTimeout(timer);
       window.removeEventListener("scroll", handleScroll);
     };
-  }, [cacheKey, items, cursor]);
+  }, [activeFiltersKey, items, cursor, isFiltering, filterError]);
 
   const loadMore = useCallback(async () => {
-    if (!cursor || isLoadingMore) return;
-    setIsLoadingMore(true);
-    setHasError(false);
+    if (!cursor || isLoadingMore || isFiltering || filterError) return;
+
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
+
+    const startKey = activeFiltersKey;
+    const startSeq = filterSeqRef.current;
+
+    setLoadingMoreKey(startKey);
+    setLoadMoreErrorKey(null);
 
     try {
+      const dbItems = await getAllAdminItems();
+      if (
+        controller.signal.aborted ||
+        activeKeyRef.current !== startKey ||
+        filterSeqRef.current !== startSeq
+      ) {
+        return;
+      }
+
+      if (dbItems.length > 0) {
+        const localData = searchOfflineAdminItems(dbItems, {
+          search: filters.search,
+          category: filters.category,
+          brandId: filters.brand,
+          box: filters.box,
+          status: filters.status,
+          sort: filters.sort,
+          cursor: /^\d+$/.test(cursor) ? cursor : String(items.length),
+          limit: 15,
+        });
+
+        setItems((prev) => {
+          const existingIds = new Set(prev.map((i) => i.id));
+          const uniqueNext = localData.items.filter((i) => !existingIds.has(i.id));
+          const nextItems = [...prev, ...uniqueNext];
+          saveScrollCache(ADMIN_STORAGE_KEY, startKey, nextItems, localData.nextCursor, window.scrollY);
+          return nextItems;
+        });
+        setCursor(localData.nextCursor);
+        return;
+      }
+
       const params = new URLSearchParams();
-      if (search) params.set("search", search);
-      if (category) params.set("category", category);
-      if (brandId) params.set("brand", brandId);
-      if (box) params.set("box", box);
-      if (status) params.set("status", status);
-      if (sort) params.set("sort", sort);
-      if (cursor) params.set("cursor", cursor);
+      if (filters.search) params.set("search", filters.search);
+      if (filters.category) params.set("category", filters.category);
+      if (filters.brand) params.set("brand", filters.brand);
+      if (filters.box) params.set("box", filters.box);
+      if (filters.status) params.set("status", filters.status);
+      if (filters.sort && filters.sort !== "latest") params.set("sort", filters.sort);
+      params.set("cursor", cursor);
       params.set("limit", "15");
 
-      const res = await fetch(`/api/admin/inventory?${params.toString()}`);
+      const res = await fetch(`/api/admin/inventory?${params.toString()}`, {
+        signal: controller.signal,
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error("Failed to fetch");
 
       const data: PaginatedResponse<InventoryItem> = await res.json();
+      if (
+        controller.signal.aborted ||
+        activeKeyRef.current !== startKey ||
+        filterSeqRef.current !== startSeq
+      ) {
+        return;
+      }
+
       setItems((prev) => {
         const nextItems = [...prev, ...data.items];
-        saveScrollCache(ADMIN_STORAGE_KEY, cacheKey, nextItems, data.nextCursor, window.scrollY);
+        saveScrollCache(ADMIN_STORAGE_KEY, startKey, nextItems, data.nextCursor, window.scrollY);
         return nextItems;
       });
       setCursor(data.nextCursor);
-    } catch {
-      setHasError(true);
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      if (activeKeyRef.current === startKey && filterSeqRef.current === startSeq) {
+        setLoadMoreErrorKey(startKey);
+      }
     } finally {
-      setIsLoadingMore(false);
+      if (!controller.signal.aborted) {
+        setLoadingMoreKey((prev) => (prev === startKey ? null : prev));
+      }
     }
-  }, [cursor, isLoadingMore, search, category, brandId, box, status, sort, cacheKey]);
+  }, [
+    cursor,
+    isLoadingMore,
+    isFiltering,
+    filterError,
+    filters.search,
+    filters.category,
+    filters.brand,
+    filters.box,
+    filters.status,
+    filters.sort,
+    activeFiltersKey,
+    items.length,
+  ]);
 
   // IntersectionObserver: triggers loadMore when 10th item or bottom sentinel comes into view
   useEffect(() => {
+    if (isFiltering || filterError) return;
     const triggerEl = triggerRef.current;
     const bottomEl = bottomSentinelRef.current;
 
@@ -202,12 +520,75 @@ export default function AdminInventoryGrid({
     if (bottomEl) observer.observe(bottomEl);
 
     return () => observer.disconnect();
-  }, [cursor, isLoadingMore, loadMore, items.length]);
+  }, [cursor, isLoadingMore, isFiltering, filterError, loadMore, items.length]);
+
+  // Immediate skeleton grid while any filter change is loading
+  if (isFiltering) {
+    return <AdminInventorySkeletonGrid count={6} />;
+  }
+
+  // Filter request failed — allow instant retry without losing selections
+  if (filterError) {
+    return (
+      <div
+        className="card animate-fade-in"
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "72px 16px",
+          gap: "16px",
+          color: "var(--color-text-muted)",
+          textAlign: "center",
+        }}
+      >
+        <div
+          style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "50%",
+            background: "var(--color-danger-dim)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <AlertCircle size={28} strokeWidth={1.6} color="var(--color-danger)" />
+        </div>
+        <div>
+          <p style={{ fontSize: "16px", fontWeight: 600, color: "var(--color-text-primary)" }}>
+            Couldn&apos;t load inventory items
+          </p>
+          <p style={{ fontSize: "14px", marginTop: "4px", color: "var(--color-text-muted)" }}>
+            Check your connection and try again
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={retryFilter}
+          className="btn-primary"
+          style={{ borderRadius: "100px", padding: "9px 20px" }}
+        >
+          <RotateCcw size={14} />
+          <span>Try Again</span>
+        </button>
+      </div>
+    );
+  }
+
+  const hasActiveFilters = Boolean(
+    filters.search ||
+      filters.category ||
+      filters.brand ||
+      filters.box ||
+      filters.status !== "active"
+  );
 
   if (items.length === 0) {
     return (
       <div
-        className="card"
+        className="card animate-fade-in"
         style={{
           display: "flex",
           flexDirection: "column",
@@ -234,12 +615,25 @@ export default function AdminInventoryGrid({
         </div>
         <div style={{ textAlign: "center" }}>
           <p style={{ fontSize: "16px", fontWeight: 600, color: "var(--color-text-primary)" }}>
-            {showDeleted ? "No deleted items found" : "No items found"}
+            {liveShowDeleted && filters.status === "deleted"
+              ? "No deleted items found"
+              : "No items found"}
           </p>
           <p style={{ fontSize: "14px", marginTop: "4px", color: "var(--color-text-muted)" }}>
             Try adjusting your search or filter
           </p>
         </div>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="btn-secondary"
+            style={{ borderRadius: "100px", padding: "8px 18px", fontSize: "13px" }}
+          >
+            <RotateCcw size={13} />
+            <span>Reset filters</span>
+          </button>
+        )}
       </div>
     );
   }
@@ -263,7 +657,7 @@ export default function AdminInventoryGrid({
           >
             <AdminItemCard
               item={item}
-              showDeleted={showDeleted}
+              showDeleted={liveShowDeleted}
               onDelete={handleItemDeleted}
               priority={i < 4}
             />
@@ -274,7 +668,7 @@ export default function AdminInventoryGrid({
         {isLoadingMore && (
           <>
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={`skel-admin-${i}`} className="animate-fade-in">
+              <div key={`skel-admin-more-${i}`} className="animate-fade-in">
                 <AdminItemCardSkeleton />
               </div>
             ))}
@@ -305,7 +699,7 @@ export default function AdminInventoryGrid({
       )}
 
       {/* Error retry */}
-      {hasError && (
+      {hasLoadMoreError && (
         <div style={{ textAlign: "center", padding: "32px 16px" }}>
           <button
             onClick={loadMore}
