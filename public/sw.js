@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v13";
+const CACHE_VERSION = "modern-electronics-v14";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -27,6 +27,7 @@ const PRECACHE_ASSETS = [
   "/item-view",
   "/offline/admin-item",
   "/offline/admin-inventory",
+  "/offline/admin-dashboard",
   "/manifest.webmanifest",
   "/manifest-admin.webmanifest",
   "/icon.svg",
@@ -400,37 +401,6 @@ self.addEventListener("fetch", (event) => {
   if (isRsc && !isPrefetch) {
     const rscKey = `${url.origin}${url.pathname}?__rsc=1`;
 
-    if (INSTANT_SHELL_ROUTES.has(url.pathname)) {
-      event.respondWith(
-        caches.open(STATIC_CACHE).then(async (cache) => {
-          const cachedRsc = await cache.match(rscKey);
-          const networkPromise = fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
-            .then((networkResponse) => {
-              if (networkResponse && networkResponse.ok && !networkResponse.redirected) {
-                cache.put(rscKey, networkResponse.clone());
-              } else if (
-                url.pathname.startsWith("/admin") &&
-                networkResponse &&
-                (networkResponse.redirected || networkResponse.status === 401)
-              ) {
-                cache.delete(rscKey);
-              }
-              return networkResponse;
-            })
-            .catch(() => null);
-
-          if (cachedRsc) {
-            event.waitUntil(networkPromise);
-            return cachedRsc;
-          }
-
-          const netRes = await networkPromise;
-          return netRes || Response.error();
-        })
-      );
-      return;
-    }
-
     event.respondWith(
       fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {
@@ -496,9 +466,16 @@ self.addEventListener("fetch", (event) => {
 
           const netRes = await networkPromise;
           if (netRes) return netRes;
+          if (url.pathname === "/admin") {
+            return (
+              (await caches.match("/offline/admin-dashboard")) ||
+              Response.error()
+            );
+          }
           if (url.pathname === "/admin/inventory") {
             return (
               (await caches.match("/offline/admin-inventory")) ||
+              (await caches.match("/offline/admin-dashboard")) ||
               (await caches.match("/admin")) ||
               Response.error()
             );

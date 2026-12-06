@@ -102,6 +102,12 @@ function OfflineAdminEditInner() {
           <MobileMenuButton />
           <Link
             href="/admin/inventory"
+            onClick={(e) => {
+              if (typeof navigator !== "undefined" && !navigator.onLine) {
+                e.preventDefault();
+                window.location.assign("/admin/inventory");
+              }
+            }}
             className="btn-secondary"
             style={{ display: "inline-flex", fontSize: "13px" }}
           >

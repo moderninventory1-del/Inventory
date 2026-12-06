@@ -2,15 +2,12 @@
 // src/components/admin/AdminPageHeader.tsx
 // Interactive admin inventory header with slide-up collapse and sticky docked search bar
 
-import { useState, useCallback, useRef, useEffect } from "react";
-import { HardDrive } from "lucide-react";
+import { useState, useCallback, useRef } from "react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
-import { getAdminSyncMeta, getOpenedItems } from "@/lib/offline-db";
-import RecentOfflineModal from "@/components/shared/RecentOfflineModal";
 
 interface AdminPageHeaderProps {
   totalCount?: number;
@@ -31,32 +28,11 @@ export default function AdminPageHeader({
     adminSyncVersion,
   } = useOfflineSync();
 
-  const [brands, setBrands] = useState(initialBrands);
-  const [categories, setCategories] = useState(initialCategories);
-  const [openedCount, setOpenedCount] = useState(0);
-  const [showRecentModal, setShowRecentModal] = useState(false);
+  const [brands] = useState(initialBrands);
+  const [categories] = useState(initialCategories);
 
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([getAdminSyncMeta(), getOpenedItems("admin")]).then(
-      ([meta, opened]) => {
-        if (!active) return;
-        if (meta?.brands && meta.brands.length > 0) {
-          setBrands(meta.brands);
-        }
-        if (meta?.categories && meta.categories.length > 0) {
-          setCategories(meta.categories);
-        }
-        setOpenedCount(opened.length);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [adminSyncVersion]);
 
   const liveStatusLabel =
     filters.status === "deleted"
@@ -143,30 +119,6 @@ export default function AdminPageHeader({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              onClick={() => setShowRecentModal(true)}
-              className="tabular-nums"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "5px",
-                padding: "5px 11px",
-                borderRadius: "100px",
-                fontSize: "11.5px",
-                fontWeight: 600,
-                color: "var(--color-text-secondary)",
-                background: "var(--glass-bg)",
-                border: "1px solid var(--glass-border)",
-                boxShadow: "var(--shadow-pill)",
-                cursor: "pointer",
-              }}
-              title="View last 10 opened items & photos stored offline"
-            >
-              <HardDrive size={12} />
-              <span>Saved ({openedCount}/10)</span>
-            </button>
-
             <SyncStatusIndicator scope="admin" />
           </div>
         </div>
@@ -204,12 +156,6 @@ export default function AdminPageHeader({
           </div>
         )}
       </div>
-
-      <RecentOfflineModal
-        isOpen={showRecentModal}
-        onClose={() => setShowRecentModal(false)}
-        scope="admin"
-      />
 
       <style>{`
         .admin-hero-header {

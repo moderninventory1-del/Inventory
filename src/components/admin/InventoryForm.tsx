@@ -33,7 +33,7 @@ export default function InventoryForm({
   isRestoring = false,
 }: InventoryFormProps) {
   const router = useRouter();
-  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
+  const { isOnline, bumpAdminActivityVersion, bumpAdminSyncVersion, syncAdminNow, syncPublicNow } = useOfflineSync();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [brands, setBrands] = useState(initialBrands);
   const [isAddingBrand, setIsAddingBrand] = useState(false);
@@ -168,9 +168,27 @@ export default function InventoryForm({
             ? "Restored offline — queued to sync"
             : "Changes saved offline — queued to sync"
         );
-        router.push("/admin/inventory");
+        setIsSubmitting(false);
+        window.location.assign("/admin/inventory");
         return;
       }
+
+      const submittedEdit =
+        isEditing && item
+          ? (() => {
+              const targetBrandId = (formData.get("brandId") as string) || item.brandId;
+              const brandObj = brands.find((b) => b.id === targetBrandId);
+              return {
+                modelNumber: String(formData.get("modelNumber") ?? "").trim() || item.modelNumber,
+                brandId: targetBrandId,
+                brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
+                category: String(formData.get("category") ?? "").trim().toUpperCase() || item.category,
+                boxLocation: String(formData.get("boxLocation") ?? "").trim() || null,
+                description: String(formData.get("description") ?? "").trim() || null,
+                restore: Boolean(isRestoring || item.isDeleted),
+              };
+            })()
+          : null;
 
       if (!isEditing) {
         // Smart defaults: inject previous text values if left empty
@@ -201,19 +219,9 @@ export default function InventoryForm({
       if (result && !result.success) {
         toast.error(result.error);
         setIsSubmitting(false);
-      } else if (isEditing && item) {
-        const shouldRestore = Boolean(isRestoring || item.isDeleted);
-        const targetBrandId = (formData.get("brandId") as string) || item.brandId;
-        const brandObj = brands.find((b) => b.id === targetBrandId);
-        await applyLocalAdminEdit(item.id, {
-          modelNumber: (formData.get("modelNumber") as string) || item.modelNumber,
-          brandId: targetBrandId,
-          brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
-          category: (formData.get("category") as string) || item.category,
-          boxLocation: (formData.get("boxLocation") as string) || "",
-          description: (formData.get("description") as string) || "",
-          restore: shouldRestore,
-        });
+      } else if (isEditing && item && submittedEdit) {
+        clearAllInventoryCaches();
+        await applyLocalAdminEdit(item.id, submittedEdit);
         bumpAdminActivityVersion();
       }
       // Success with redirect is handled by the server action
@@ -221,18 +229,26 @@ export default function InventoryForm({
       // NEXT_REDIRECT throws and is expected — don't show error
       const message = err instanceof Error ? err.message : "";
       if (message.includes("NEXT_REDIRECT")) {
+        clearAllInventoryCaches();
         if (isEditing && item) {
-          const shouldRestore = Boolean(isRestoring || item.isDeleted);
+          const formEl = typeof document !== "undefined" ? (document.querySelector("form") as HTMLFormElement | null) : null;
+          const fd = formEl ? new FormData(formEl) : null;
+          const targetBrandId = (fd?.get("brandId") as string) || item.brandId;
+          const brandObj = brands.find((b) => b.id === targetBrandId);
           await applyLocalAdminEdit(item.id, {
-            modelNumber: item.modelNumber,
-            brandId: item.brandId,
-            brand: { id: item.brandId, name: item.brand.name },
-            category: item.category,
-            boxLocation: item.boxLocation,
-            description: item.description,
-            restore: shouldRestore,
+            modelNumber: String(fd?.get("modelNumber") ?? "").trim() || item.modelNumber,
+            brandId: targetBrandId,
+            brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
+            category: String(fd?.get("category") ?? "").trim().toUpperCase() || item.category,
+            boxLocation: String(fd?.get("boxLocation") ?? "").trim() || null,
+            description: String(fd?.get("description") ?? "").trim() || null,
+            restore: Boolean(isRestoring || item.isDeleted),
           }).catch(() => {});
           bumpAdminActivityVersion();
+        } else {
+          void syncAdminNow(false);
+          void syncPublicNow(false);
+          bumpAdminSyncVersion();
         }
       } else {
         toast.error("Something went wrong. Please try again.");

@@ -72,6 +72,12 @@ export default function AdminBottomNav() {
         {/* 1. Dashboard Tab */}
         <Link
           href="/admin"
+          onClick={(e) => {
+            if (typeof navigator !== "undefined" && !navigator.onLine) {
+              e.preventDefault();
+              window.location.assign("/admin");
+            }
+          }}
           className="admin-bottom-nav-item"
           style={{
             display: "flex",
@@ -109,21 +115,9 @@ export default function AdminBottomNav() {
         <Link
           href="/admin/inventory"
           onClick={(e) => {
-            if (typeof navigator !== "undefined" && !navigator.onLine && "caches" in window) {
+            if (typeof navigator !== "undefined" && !navigator.onLine) {
               e.preventDefault();
-              caches
-                .match(`${window.location.origin}/admin/inventory?__rsc=1`)
-                .then((hit) => {
-                  if (hit) {
-                    window.history.pushState({}, "", "/admin/inventory");
-                    window.location.reload();
-                  } else {
-                    window.location.assign("/admin/inventory");
-                  }
-                })
-                .catch(() => {
-                  window.location.assign("/admin/inventory");
-                });
+              window.location.assign("/admin/inventory");
             }
           }}
           className="admin-bottom-nav-item"

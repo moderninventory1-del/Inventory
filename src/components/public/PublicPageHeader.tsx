@@ -2,15 +2,13 @@
 // src/components/public/PublicPageHeader.tsx
 // Premium storefront hero header + sticky search bar that smoothly slides to the top when clicked/focused
 
-import { useState, useCallback, useRef, useEffect } from "react";
-import { MapPin, Phone, HardDrive } from "lucide-react";
+import { useState, useCallback, useRef } from "react";
+import { MapPin, Phone } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import BrandLogo from "@/components/shared/BrandLogo";
 import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
-import { getOpenedItems, getPublicSyncMeta } from "@/lib/offline-db";
-import RecentOfflineModal from "@/components/shared/RecentOfflineModal";
 
 interface PublicPageHeaderProps {
   brands: { id: string; name: string }[];
@@ -24,36 +22,13 @@ export default function PublicPageHeader({
   const { isFiltering } = useInventoryFilter();
   const {
     isSyncingPublic,
-    publicSyncVersion,
   } = useOfflineSync();
 
-  const [brands, setBrands] = useState(initialBrands);
-  const [categories, setCategories] = useState(initialCategories);
-  const [openedCount, setOpenedCount] = useState(0);
-  const [showRecentModal, setShowRecentModal] = useState(false);
+  const [brands] = useState(initialBrands);
+  const [categories] = useState(initialCategories);
 
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
-
-  // Keep brands/categories synced with IndexedDB offline metadata
-  useEffect(() => {
-    let active = true;
-    Promise.all([getPublicSyncMeta(), getOpenedItems("public")]).then(
-      ([meta, opened]) => {
-        if (!active) return;
-        if (meta?.brands && meta.brands.length > 0) {
-          setBrands(meta.brands);
-        }
-        if (meta?.categories && meta.categories.length > 0) {
-          setCategories(meta.categories);
-        }
-        setOpenedCount(opened.length);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [publicSyncVersion]);
 
   const handleSearchActiveChange = useCallback((active: boolean) => {
     setIsSearchActive(active);
@@ -109,16 +84,6 @@ export default function PublicPageHeader({
                 <Phone size={14} strokeWidth={2.4} />
                 <span>Call: 9872016790</span>
               </a>
-
-              <button
-                type="button"
-                onClick={() => setShowRecentModal(true)}
-                className="offline-pill-btn tabular-nums"
-                title="View last 10 opened spare parts & photos saved offline"
-              >
-                <HardDrive size={12} />
-                <span>Saved ({openedCount}/10)</span>
-              </button>
             </div>
           </div>
         </div>
@@ -147,12 +112,6 @@ export default function PublicPageHeader({
           </div>
         )}
       </div>
-
-      <RecentOfflineModal
-        isOpen={showRecentModal}
-        onClose={() => setShowRecentModal(false)}
-        scope="public"
-      />
 
       <style>{`
         .offline-pill-btn {

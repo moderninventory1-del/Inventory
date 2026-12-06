@@ -1277,7 +1277,7 @@ export async function applyLocalAdminEdit(
   if (!isIndexedDBAvailable() || !id) return;
   try {
     const db = await openOfflineDb();
-    const tx = db.transaction(["adminItems", "publicItems"], "readwrite");
+    const tx = db.transaction(["adminItems", "publicItems", "openedItems"], "readwrite");
     const adminStore = tx.objectStore("adminItems");
     const existing = (await idbRequest(adminStore.get(id))) as InventoryItem | undefined;
     if (existing) {
@@ -1306,6 +1306,27 @@ export async function applyLocalAdminEdit(
           createdAt: nextItem.createdAt,
           updatedAt: nextItem.updatedAt,
         } satisfies PublicInventoryItem);
+      }
+
+      const openedStore = tx.objectStore("openedItems");
+      for (const scope of ["admin", "public"] as const) {
+        const openedKey = `${scope}:${id}`;
+        const openedRec = (await idbRequest(openedStore.get(openedKey))) as OpenedItemRecord | undefined;
+        if (openedRec) {
+          openedStore.put({
+            ...openedRec,
+            item: {
+              ...openedRec.item,
+              modelNumber: nextItem.modelNumber,
+              brandId: nextItem.brandId,
+              brand: nextItem.brand,
+              category: nextItem.category,
+              description: nextItem.description,
+              ...(scope === "admin" ? { boxLocation: nextItem.boxLocation } : {}),
+              updatedAt: nextItem.updatedAt,
+            },
+          });
+        }
       }
     }
     await txDone(tx);
