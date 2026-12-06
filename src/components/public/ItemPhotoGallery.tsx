@@ -616,6 +616,7 @@ export default function ItemPhotoGallery({
               alt={`${altText} — front`}
               fill
               sizes="(max-width: 768px) 100vw, 55vw"
+              crossOrigin="anonymous"
               style={{
                 objectFit: "contain",
                 padding: "16px",
@@ -693,6 +694,7 @@ export default function ItemPhotoGallery({
             alt={`${altText} — back`}
             fill
             sizes="(max-width: 768px) 100vw, 55vw"
+            crossOrigin="anonymous"
             style={{
               objectFit: "contain",
               padding: "16px",
@@ -818,6 +820,7 @@ export default function ItemPhotoGallery({
                       ref={isActive ? activeImgRef : undefined}
                       src={img.url}
                       alt={altText}
+                      crossOrigin="anonymous"
                       draggable={false}
                       style={{
                         maxWidth: "100vw",

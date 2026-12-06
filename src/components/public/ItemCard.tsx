@@ -18,21 +18,22 @@ interface ItemCardProps {
   item: PublicInventoryItem;
   priority?: boolean;
   isOffline?: boolean;
-  hasOfflineThumb?: boolean;
 }
 
 export default function ItemCard({
   item,
   priority = false,
   isOffline = false,
-  hasOfflineThumb = false,
 }: ItemCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
-  const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
+  const [offlineThumbState, setOfflineThumbState] = useState<{
+    checked: boolean;
+    url: string | null;
+  }>({ checked: false, url: null });
 
   useEffect(() => {
-    if (!imgError && !(isOffline && hasOfflineThumb)) return;
+    if (!isOffline && !imgError) return;
     let active = true;
     let cleanup = () => {};
 
@@ -43,7 +44,7 @@ export default function ItemCard({
       }
       if (thumbRes.url) {
         cleanup = thumbRes.revoke;
-        setOfflineThumbUrl(thumbRes.url);
+        setOfflineThumbState({ checked: true, url: thumbRes.url });
         setImgError(false);
         return;
       }
@@ -55,8 +56,8 @@ export default function ItemCard({
       }
       cleanup = photoRes.revokeAll;
       const fallback = photoRes.frontDetailUrl || photoRes.frontFullUrl || null;
+      setOfflineThumbState({ checked: true, url: fallback });
       if (fallback) {
-        setOfflineThumbUrl(fallback);
         setImgError(false);
       }
     });
@@ -65,14 +66,12 @@ export default function ItemCard({
       active = false;
       cleanup();
     };
-  }, [imgError, isOffline, hasOfflineThumb, item.id]);
+  }, [imgError, isOffline, item.id]);
 
-  const skipImageOffline = isOffline && !hasOfflineThumb;
   const networkThumbUrl = getOptimizedImageUrl(item.frontImage, {
-    width: 500,
-    quality: "auto:good",
+    width: 400,
+    quality: "auto:eco",
   });
-  const imageSrc = offlineThumbUrl || networkThumbUrl;
 
   const href = isOffline ? `/item-view?id=${encodeURIComponent(item.id)}` : `/item/${item.id}`;
 
@@ -102,60 +101,108 @@ export default function ItemCard({
             flexShrink: 0,
           }}
         >
-          {!skipImageOffline && !imgLoaded && !imgError && (
-            <div
-              className="skeleton"
-              style={{
-                position: "absolute",
-                inset: 0,
-                zIndex: 1,
-              }}
-            />
-          )}
-          {skipImageOffline || imgError ? (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-                color: "var(--color-text-muted)",
-                fontSize: "11.5px",
-                fontWeight: 600,
-              }}
-            >
-              <Tv2 size={28} strokeWidth={1.5} />
-              <span>{skipImageOffline ? "Offline • Tap for details" : "Photo cached online"}</span>
-            </div>
+          {isOffline ? (
+            !offlineThumbState.checked ? (
+              <div
+                className="skeleton"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 1,
+                }}
+              />
+            ) : offlineThumbState.url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={offlineThumbState.url}
+                alt={`${item.brand.name} ${item.modelNumber}`}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  padding: "16px",
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "6px",
+                  color: "var(--color-text-muted)",
+                  fontSize: "11.5px",
+                  fontWeight: 600,
+                }}
+              >
+                <Tv2 size={28} strokeWidth={1.5} />
+                <span>Offline • Tap for details</span>
+              </div>
+            )
           ) : (
-            <Image
-              src={imageSrc}
-              alt={`${item.brand.name} ${item.modelNumber}`}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              style={{
-                objectFit: "contain",
-                padding: "16px",
-                opacity: imgLoaded ? 1 : 0,
-                transition: "opacity 240ms ease-out",
-              }}
-              loading={priority ? "eager" : "lazy"}
-              priority={priority}
-              unoptimized
-              onLoad={() => {
-                setImgLoaded(true);
-                if (!isOffline && networkThumbUrl) {
-                  void saveItemThumbnail(item.id, networkThumbUrl);
-                }
-              }}
-              onError={() => {
-                setImgError(true);
-                setImgLoaded(true);
-              }}
-            />
+            <>
+              {!imgLoaded && !imgError && (
+                <div
+                  className="skeleton"
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 1,
+                  }}
+                />
+              )}
+              {imgError ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "6px",
+                    color: "var(--color-text-muted)",
+                    fontSize: "11.5px",
+                    fontWeight: 600,
+                  }}
+                >
+                  <Tv2 size={28} strokeWidth={1.5} />
+                  <span>Photo cached online</span>
+                </div>
+              ) : (
+                <Image
+                  src={networkThumbUrl}
+                  alt={`${item.brand.name} ${item.modelNumber}`}
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  crossOrigin="anonymous"
+                  style={{
+                    objectFit: "contain",
+                    padding: "16px",
+                    opacity: imgLoaded ? 1 : 0,
+                    transition: "opacity 240ms ease-out",
+                  }}
+                  loading={priority ? "eager" : "lazy"}
+                  priority={priority}
+                  unoptimized
+                  onLoad={() => {
+                    setImgLoaded(true);
+                    if (networkThumbUrl) {
+                      void saveItemThumbnail(item.id, networkThumbUrl);
+                    }
+                  }}
+                  onError={() => {
+                    setImgError(true);
+                    setImgLoaded(true);
+                  }}
+                />
+              )}
+            </>
           )}
           {/* Category badge overlay */}
           <div

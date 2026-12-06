@@ -13,8 +13,6 @@ import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllPublicItems,
-  getSavedPublicPhotoIds,
-  getSavedThumbnailIds,
   seedPublicItemsIfEmpty,
   type BrandRecord,
 } from "@/lib/offline-db";
@@ -76,28 +74,12 @@ export default function InventoryGrid({
   } = useInventoryFilter();
   const router = useRouter();
   const { isOnline, publicSyncVersion, syncPublicNow } = useOfflineSync();
-  const [savedPhotoIds, setSavedPhotoIds] = useState<Set<string>>(() => new Set());
-  const [savedThumbIds, setSavedThumbIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (isOnline) {
       router.prefetch("/item-view");
     }
   }, [isOnline, router]);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([getSavedPublicPhotoIds(), getSavedThumbnailIds()]).then(
-      ([photoIds, thumbIds]) => {
-        if (!active) return;
-        setSavedPhotoIds(photoIds);
-        setSavedThumbIds(thumbIds);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [publicSyncVersion, isOnline]);
 
   // Initialize from cache ONLY when returning to initial matching filter and initialData is non-empty
   const [items, setItems] = useState<PublicInventoryItem[]>(() => {
@@ -649,7 +631,6 @@ export default function InventoryGrid({
               item={item}
               priority={i < 4}
               isOffline={!isOnline}
-              hasOfflineThumb={savedThumbIds.has(item.id) || savedPhotoIds.has(item.id)}
             />
           </div>
         ))}

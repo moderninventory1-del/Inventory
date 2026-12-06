@@ -511,7 +511,23 @@ async function fetchImageAsArrayBuffer(
 ): Promise<{ buffer: ArrayBuffer; mimeType: string } | null> {
   if (!url || typeof fetch === "undefined") return null;
   try {
-    const res = await fetch(url, { mode: "cors", cache: "force-cache" });
+    // Check Service Worker / browser Cache Storage first for 0-network read
+    if (typeof window !== "undefined" && "caches" in window) {
+      try {
+        const cached = await window.caches.match(url);
+        if (cached && cached.ok && cached.type !== "opaque") {
+          const buffer = await cached.arrayBuffer();
+          if (buffer && buffer.byteLength > 0) {
+            return {
+              buffer,
+              mimeType: cached.headers.get("content-type") || "image/jpeg",
+            };
+          }
+        }
+      } catch {}
+    }
+
+    const res = await fetch(url, { mode: "cors", cache: "default" });
     if (!res.ok) return null;
     const buffer = await res.arrayBuffer();
     if (!buffer || buffer.byteLength === 0) return null;
@@ -605,8 +621,38 @@ export async function recordOpenedItem(
       imageUrlsToCache.push(item.backImage);
     }
 
-    // Tell Service Worker to retain page & photos for the kept items
-    notifyServiceWorkerOpenedItem(scope, item.id, Array.from(keepIds), imageUrlsToCache);
+    // Collect all HD image URLs for the 10 kept items in this scope so SW prunes older HD images
+    const keepImageUrls: string[] = [];
+    for (const kept of scoped.slice(0, MAX_OPENED_ITEMS)) {
+      const kItem = kept.item;
+      const fDetail = getOptimizedImageUrl(kItem.frontImage, {
+        width: 800,
+        quality: "auto:good",
+      });
+      if (fDetail) keepImageUrls.push(fDetail);
+      if (kItem.frontImage && kItem.frontImage !== fDetail) {
+        keepImageUrls.push(kItem.frontImage);
+      }
+      if (kItem.backImage) {
+        const bDetail = getOptimizedImageUrl(kItem.backImage, {
+          width: 800,
+          quality: "auto:good",
+        });
+        if (bDetail) keepImageUrls.push(bDetail);
+        if (kItem.backImage !== bDetail) {
+          keepImageUrls.push(kItem.backImage);
+        }
+      }
+    }
+
+    // Tell Service Worker to retain page & photos ONLY for the kept 10 items
+    notifyServiceWorkerOpenedItem(
+      scope,
+      item.id,
+      Array.from(keepIds),
+      imageUrlsToCache,
+      keepImageUrls
+    );
 
     // Fetch and store photo bytes in IndexedDB when online
     if (typeof navigator === "undefined" || navigator.onLine) {
@@ -780,7 +826,8 @@ function notifyServiceWorkerOpenedItem(
   scope: "public" | "admin",
   id: string,
   keepIds: string[],
-  imageUrls: string[]
+  imageUrls: string[],
+  keepImageUrls: string[]
 ) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   const pagePrefix = scope === "admin" ? "/admin/inventory/" : "/item/";
@@ -797,6 +844,7 @@ function notifyServiceWorkerOpenedItem(
         pageUrl,
         keepUrls,
         imageUrls,
+        keepImageUrls,
         maxOpened: MAX_OPENED_ITEMS,
       });
     } catch {}
