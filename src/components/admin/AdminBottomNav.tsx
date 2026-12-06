@@ -97,7 +97,7 @@ export default function AdminBottomNav() {
           <span
             style={{
               fontSize: "11px",
-              fontWeight: isDashboardActive() ? 700 : 500,
+              fontWeight: isDashboardActive() ? 600 : 500,
               letterSpacing: "-0.01em",
             }}
           >

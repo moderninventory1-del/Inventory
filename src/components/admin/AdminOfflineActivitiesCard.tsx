@@ -77,13 +77,14 @@ export default function AdminOfflineActivitiesCard() {
       >
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <History size={18} color="var(--color-accent)" />
-          <h2 style={{ fontSize: "17px", fontWeight: 750, letterSpacing: "-0.02em", margin: 0 }}>
+          <h2 style={{ fontSize: "17px", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
             Offline Activities
           </h2>
           <span
+            className="tabular-nums"
             style={{
               fontSize: "11px",
-              fontWeight: 700,
+              fontWeight: 600,
               color: "var(--color-text-muted)",
               background: "var(--color-bg-surface)",
               border: "1px solid var(--color-border)",

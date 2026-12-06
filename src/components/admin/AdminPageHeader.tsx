@@ -3,9 +3,10 @@
 // Interactive admin inventory header with slide-up collapse and sticky docked search bar
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { WifiOff, RefreshCw, HardDrive, CheckCircle2 } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
+import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import { getAdminSyncMeta, getOpenedItems } from "@/lib/offline-db";
@@ -26,11 +27,8 @@ export default function AdminPageHeader({
 }: AdminPageHeaderProps) {
   const { filters, totalCount, isFiltering } = useInventoryFilter();
   const {
-    isOnline,
     isSyncingAdmin,
-    adminItemCount,
     adminSyncVersion,
-    syncAdminNow,
   } = useOfflineSync();
 
   const [brands, setBrands] = useState(initialBrands);
@@ -97,8 +95,8 @@ export default function AdminPageHeader({
               <h1
                 style={{
                   fontSize: "24px",
-                  fontWeight: 800,
-                  letterSpacing: "-0.035em",
+                  fontWeight: 700,
+                  letterSpacing: "-0.03em",
                   color: "var(--color-text-primary)",
                   lineHeight: 1.2,
                 }}
@@ -148,17 +146,19 @@ export default function AdminPageHeader({
             <button
               type="button"
               onClick={() => setShowRecentModal(true)}
+              className="tabular-nums"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "5px",
-                padding: "6px 11px",
+                padding: "5px 11px",
                 borderRadius: "100px",
-                fontSize: "12px",
+                fontSize: "11.5px",
                 fontWeight: 600,
                 color: "var(--color-text-secondary)",
-                background: "var(--color-bg-card)",
-                border: "1px solid var(--color-border)",
+                background: "var(--glass-bg)",
+                border: "1px solid var(--glass-border)",
+                boxShadow: "var(--shadow-pill)",
                 cursor: "pointer",
               }}
               title="View last 10 opened items & photos stored offline"
@@ -167,60 +167,14 @@ export default function AdminPageHeader({
               <span>Saved ({openedCount}/10)</span>
             </button>
 
-            {!isOnline ? (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "5px",
-                  padding: "6px 11px",
-                  borderRadius: "100px",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                  color: "#b45309",
-                  background: "rgba(245, 158, 11, 0.12)",
-                  border: "1px solid rgba(245, 158, 11, 0.3)",
-                }}
-              >
-                <WifiOff size={12} />
-                <span>Offline DB{adminItemCount > 0 ? ` (${adminItemCount})` : ""}</span>
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void syncAdminNow(true)}
-                disabled={isSyncingAdmin}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "5px",
-                  padding: "6px 11px",
-                  borderRadius: "100px",
-                  fontSize: "12px",
-                  fontWeight: 600,
-                  color: isSyncingAdmin ? "var(--color-accent)" : "var(--color-text-secondary)",
-                  background: "var(--color-bg-card)",
-                  border: "1px solid var(--color-border)",
-                  cursor: "pointer",
-                }}
-                title="Sync offline admin database from server"
-              >
-                {isSyncingAdmin ? (
-                  <RefreshCw size={12} className="animate-spin" />
-                ) : (
-                  <CheckCircle2 size={12} color="#059669" />
-                )}
-                <span>
-                  {isSyncingAdmin
-                    ? "Syncing…"
-                    : adminItemCount > 0
-                    ? `${adminItemCount} Offline Ready`
-                    : "Sync DB"}
-                </span>
-              </button>
-            )}
+            <SyncStatusIndicator scope="admin" />
           </div>
         </div>
+        {isSyncingAdmin && (
+          <div className="sync-hairline-track" style={{ marginBottom: "10px" }} aria-hidden="true">
+            <div className="sync-hairline-indicator" />
+          </div>
+        )}
       </section>
 
       {/* ── 2. Sticky Docked Search & Filters (Slides to top on search) ── */}

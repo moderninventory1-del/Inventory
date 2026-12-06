@@ -246,11 +246,11 @@ export default function ItemCard({
               <span
                 style={{
                   display: "block",
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  color: "var(--color-text-secondary)",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  color: "var(--color-text-muted)",
                   textTransform: "uppercase",
-                  letterSpacing: "0.05em",
+                  letterSpacing: "0.06em",
                   lineHeight: 1.2,
                   marginBottom: "2px",
                   overflow: "hidden",

@@ -11,13 +11,11 @@ import {
   TrendingUp,
   PlusCircle,
   Tv2,
-  WifiOff,
-  RefreshCw,
-  CheckCircle2,
 } from "lucide-react";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import AdminNotSureModal from "@/components/admin/AdminNotSureModal";
 import AdminOfflineActivitiesCard from "@/components/admin/AdminOfflineActivitiesCard";
+import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { getOptimizedImageUrl } from "@/lib/utils";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
@@ -133,11 +131,8 @@ export default function AdminDashboardClient({
 }: AdminDashboardClientProps) {
   const {
     isOnline,
-    isSyncingAdmin,
-    adminItemCount,
     adminSyncVersion,
     adminActivityVersion,
-    syncAdminNow,
   } = useOfflineSync();
 
   const [stats, setStats] = useState<DashboardStats>(initialStats);
@@ -226,72 +221,15 @@ export default function AdminDashboardClient({
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <MobileMenuButton />
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <h1 style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.035em", margin: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <h1 style={{ fontSize: "24px", fontWeight: 700, letterSpacing: "-0.03em", margin: 0 }}>
                 Dashboard
               </h1>
-              {!isOnline ? (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "#b45309",
-                    background: "rgba(245, 158, 11, 0.12)",
-                    border: "1px solid rgba(245, 158, 11, 0.3)",
-                  }}
-                >
-                  <WifiOff size={11} />
-                  <span>Offline DB{adminItemCount > 0 ? ` (${adminItemCount})` : ""}</span>
-                </span>
-              ) : isSyncingAdmin ? (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "var(--color-accent)",
-                    background: "var(--color-accent-glow)",
-                  }}
-                >
-                  <RefreshCw size={11} className="animate-spin" />
-                  <span>Syncing…</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void syncAdminNow(true)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "#059669",
-                    background: "rgba(16, 185, 129, 0.1)",
-                    border: "1px solid rgba(16, 185, 129, 0.25)",
-                    cursor: "pointer",
-                  }}
-                  title="Tap to sync latest database"
-                >
-                  <CheckCircle2 size={11} />
-                  <span>Offline Ready</span>
-                </button>
-              )}
+              <SyncStatusIndicator scope="admin" />
             </div>
             <p
               style={{
-                fontSize: "14px",
+                fontSize: "13.5px",
                 fontWeight: 500,
                 color: "var(--color-text-muted)",
                 marginTop: "3px",
@@ -346,9 +284,11 @@ export default function AdminDashboardClient({
               <div>
                 <p
                   style={{
-                    fontSize: "13.5px",
+                    fontSize: "12.5px",
                     fontWeight: 600,
-                    color: "var(--color-text-secondary)",
+                    color: "var(--color-text-muted)",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
                     marginBottom: "6px",
                   }}
                 >
@@ -356,11 +296,12 @@ export default function AdminDashboardClient({
                 </p>
                 <p
                   style={{
-                    fontSize: "36px",
-                    fontWeight: 800,
+                    fontSize: "34px",
+                    fontWeight: 700,
                     color: "var(--color-text-primary)",
-                    letterSpacing: "-0.035em",
+                    letterSpacing: "-0.03em",
                     fontVariantNumeric: "tabular-nums",
+                    lineHeight: 1.1,
                   }}
                 >
                   {value}
@@ -399,7 +340,7 @@ export default function AdminDashboardClient({
             marginBottom: "16px",
           }}
         >
-          <h2 style={{ fontSize: "17px", fontWeight: 750, letterSpacing: "-0.02em" }}>
+          <h2 style={{ fontSize: "17px", fontWeight: 700, letterSpacing: "-0.02em" }}>
             Recent Items
           </h2>
           <Link

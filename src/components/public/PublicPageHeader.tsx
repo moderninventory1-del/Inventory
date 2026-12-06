@@ -3,9 +3,10 @@
 // Premium storefront hero header + sticky search bar that smoothly slides to the top when clicked/focused
 
 import { useState, useCallback, useRef, useEffect } from "react";
-import { MapPin, Phone, WifiOff, RefreshCw, HardDrive, CheckCircle2 } from "lucide-react";
+import { MapPin, Phone, HardDrive } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import BrandLogo from "@/components/shared/BrandLogo";
+import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import { getOpenedItems, getPublicSyncMeta } from "@/lib/offline-db";
@@ -22,11 +23,8 @@ export default function PublicPageHeader({
 }: PublicPageHeaderProps) {
   const { isFiltering } = useInventoryFilter();
   const {
-    isOnline,
     isSyncingPublic,
-    publicItemCount,
     publicSyncVersion,
-    syncPublicNow,
   } = useOfflineSync();
 
   const [brands, setBrands] = useState(initialBrands);
@@ -71,7 +69,16 @@ export default function PublicPageHeader({
         className={`brand-hero-card ${isSearchActive ? "collapsed" : ""}`}
         aria-hidden={isSearchActive}
       >
-        <div className="hero-card-inner">
+        <div className="hero-card-inner" style={{ position: "relative", overflow: "hidden" }}>
+          {isSyncingPublic && (
+            <div
+              className="sync-hairline-track"
+              style={{ position: "absolute", top: 0, left: 0, right: 0 }}
+              aria-hidden="true"
+            >
+              <div className="sync-hairline-indicator" />
+            </div>
+          )}
           {/* Top Brand Line: Logo Badge + Title + Live Indicator */}
           <div className="hero-top-row">
             <div className="hero-brand-badge" aria-hidden="true">
@@ -79,39 +86,9 @@ export default function PublicPageHeader({
             </div>
 
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="hero-title-group">
+              <div className="hero-title-group" style={{ justifyContent: "space-between", width: "100%" }}>
                 <h1 className="hero-title">Modern Electronics</h1>
-                {!isOnline ? (
-                  <span
-                    className="hero-status-pill"
-                    style={{
-                      color: "#b45309",
-                      background: "rgba(245, 158, 11, 0.12)",
-                      borderColor: "rgba(245, 158, 11, 0.3)",
-                    }}
-                    title="Using offline database stored on this device"
-                  >
-                    <WifiOff size={10} />
-                    Offline DB{publicItemCount > 0 ? ` (${publicItemCount})` : ""}
-                  </span>
-                ) : isSyncingPublic ? (
-                  <span
-                    className="hero-status-pill"
-                    style={{
-                      color: "var(--color-accent)",
-                      background: "rgba(37, 99, 235, 0.1)",
-                      borderColor: "rgba(37, 99, 235, 0.25)",
-                    }}
-                  >
-                    <RefreshCw size={10} className="animate-spin" />
-                    Syncing DB…
-                  </span>
-                ) : (
-                  <span className="hero-status-pill">
-                    <span className="hero-status-dot" />
-                    Live Stock
-                  </span>
-                )}
+                <SyncStatusIndicator scope="public" />
               </div>
 
               <div className="hero-address">
@@ -133,36 +110,15 @@ export default function PublicPageHeader({
                 <span>Call: 9872016790</span>
               </a>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
-                <button
-                  type="button"
-                  onClick={() => setShowRecentModal(true)}
-                  className="offline-pill-btn"
-                  title="View last 10 opened spare parts & photos saved offline"
-                >
-                  <HardDrive size={12} />
-                  <span>Saved ({openedCount}/10)</span>
-                </button>
-
-                {isOnline && (
-                  <button
-                    type="button"
-                    onClick={() => void syncPublicNow(true)}
-                    disabled={isSyncingPublic}
-                    className="offline-pill-btn"
-                    title="Fetch latest database from server"
-                  >
-                    {isSyncingPublic ? (
-                      <RefreshCw size={12} className="animate-spin" />
-                    ) : (
-                      <CheckCircle2 size={12} color="#059669" />
-                    )}
-                    <span>
-                      {publicItemCount > 0 ? `${publicItemCount} Offline Ready` : "Sync DB"}
-                    </span>
-                  </button>
-                )}
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowRecentModal(true)}
+                className="offline-pill-btn tabular-nums"
+                title="View last 10 opened spare parts & photos saved offline"
+              >
+                <HardDrive size={12} />
+                <span>Saved ({openedCount}/10)</span>
+              </button>
             </div>
           </div>
         </div>
@@ -239,12 +195,13 @@ export default function PublicPageHeader({
         }
 
         .hero-card-inner {
-          background: linear-gradient(145deg, #ffffff 0%, #f8fafc 100%);
-          border: 1px solid rgba(0, 113, 227, 0.12);
-          border-radius: 20px;
+          background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.05), transparent 55%),
+            linear-gradient(160deg, #ffffff 0%, #f8fafc 70%, #f1f5f9 100%);
+          border: 1px solid rgba(15, 23, 42, 0.07);
+          border-radius: 22px;
           padding: 18px 20px;
-          box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05),
-                      0 1px 4px rgba(0, 113, 227, 0.04);
+          box-shadow: 0 6px 24px -4px rgba(15, 23, 42, 0.06),
+                      0 1px 3px rgba(15, 23, 42, 0.04);
           display: flex;
           flex-direction: column;
           gap: 14px;
@@ -277,9 +234,9 @@ export default function PublicPageHeader({
         }
 
         .hero-title {
-          font-size: clamp(22px, 5.5vw, 29px);
-          font-weight: 800;
-          letter-spacing: -0.035em;
+          font-size: clamp(21px, 5.2vw, 27px);
+          font-weight: 700;
+          letter-spacing: -0.03em;
           color: var(--color-text-primary);
           line-height: 1.15;
           margin: 0;

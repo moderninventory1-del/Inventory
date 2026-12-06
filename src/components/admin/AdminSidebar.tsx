@@ -68,7 +68,7 @@ export default function AdminSidebar() {
           <BrandLogo size={20} color="#fff" />
         </div>
         <div>
-          <p style={{ fontSize: "13.5px", fontWeight: 800, letterSpacing: "-0.01em", color: "var(--color-text-primary)" }}>
+          <p style={{ fontSize: "13.5px", fontWeight: 700, letterSpacing: "-0.015em", color: "var(--color-text-primary)" }}>
             TV Inventory
           </p>
           <p style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-text-muted)" }}>Admin Panel</p>
@@ -134,7 +134,7 @@ export default function AdminSidebar() {
                 borderRadius: "var(--radius-sm)",
                 textDecoration: "none",
                 fontSize: "14px",
-                fontWeight: active ? 700 : 500,
+                fontWeight: active ? 600 : 500,
                 color: active ? "var(--color-accent-text)" : "var(--color-text-secondary)",
                 background: active ? "var(--color-accent-glow)" : "transparent",
                 border: active ? "1px solid rgba(0, 113, 227, 0.15)" : "1px solid transparent",

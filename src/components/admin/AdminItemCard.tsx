@@ -288,16 +288,17 @@ export default function AdminItemCard({
               <span
                 style={{
                   fontSize: "11px",
-                  fontWeight: 800,
+                  fontWeight: 600,
                   padding: "3px 8px",
                   borderRadius: "100px",
-                  background: "#fef3c7",
-                  border: "1px solid #f59e0b",
+                  background: "rgba(254, 243, 199, 0.92)",
+                  backdropFilter: "blur(6px)",
+                  border: "1px solid rgba(245, 158, 11, 0.35)",
                   color: "#92400e",
                   display: "inline-flex",
                   alignItems: "center",
                   gap: "4px",
-                  boxShadow: "0 2px 6px rgba(245, 158, 11, 0.2)",
+                  boxShadow: "0 1px 4px rgba(245, 158, 11, 0.14)",
                 }}
               >
                 ⚠️ Not Sure
@@ -364,11 +365,11 @@ export default function AdminItemCard({
               <span
                 style={{
                   display: "block",
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  color: "var(--color-text-secondary)",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  color: "var(--color-text-muted)",
                   textTransform: "uppercase",
-                  letterSpacing: "0.05em",
+                  letterSpacing: "0.06em",
                   lineHeight: 1.2,
                   marginBottom: "2px",
                   overflow: "hidden",
