@@ -103,12 +103,14 @@ export default function AdminOfflineActivitiesCard() {
                 alignItems: "center",
                 gap: "5px",
                 fontSize: "12px",
-                fontWeight: 700,
-                color: "#b45309",
-                background: "rgba(245, 158, 11, 0.12)",
-                border: "1px solid rgba(245, 158, 11, 0.3)",
-                padding: "4px 10px",
-                borderRadius: "100px",
+                fontWeight: 750,
+                color: "#92400e",
+                background: "linear-gradient(145deg, #fffbeb 0%, #fde68a 100%)",
+                border: "1px solid rgba(255, 255, 255, 0.88)",
+                boxShadow:
+                  "3px 4px 9px rgba(217, 119, 6, 0.14), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9)",
+                padding: "4px 11px",
+                borderRadius: "999px",
               }}
             >
               <Clock size={12} />
@@ -121,12 +123,14 @@ export default function AdminOfflineActivitiesCard() {
                 alignItems: "center",
                 gap: "5px",
                 fontSize: "12px",
-                fontWeight: 700,
-                color: "#059669",
-                background: "rgba(16, 185, 129, 0.1)",
-                border: "1px solid rgba(16, 185, 129, 0.25)",
-                padding: "4px 10px",
-                borderRadius: "100px",
+                fontWeight: 750,
+                color: "#065f46",
+                background: "linear-gradient(145deg, #f0fdf4 0%, #d1fae5 100%)",
+                border: "1px solid rgba(255, 255, 255, 0.88)",
+                boxShadow:
+                  "3px 4px 9px rgba(16, 185, 129, 0.14), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9)",
+                padding: "4px 11px",
+                borderRadius: "999px",
               }}
             >
               <CheckCheck size={13} />

@@ -30,12 +30,13 @@ export default function LoginPage() {
               display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
-              width: "56px",
-              height: "56px",
-              borderRadius: "var(--radius-md)",
+              width: "60px",
+              height: "60px",
+              borderRadius: "20px",
               background: "var(--gradient-accent)",
               marginBottom: "16px",
-              boxShadow: "0 4px 16px rgba(37, 99, 235, 0.3)",
+              border: "1px solid rgba(255, 255, 255, 0.38)",
+              boxShadow: "var(--shadow-clay-accent)",
             }}
           >
             <BrandLogo size={32} color="#ffffff" />

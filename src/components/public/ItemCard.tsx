@@ -91,13 +91,17 @@ export default function ItemCard({
           flexDirection: "column",
         }}
       >
-        {/* Image */}
+        {/* Image Well (Claymorphism Inset Photo Frame) */}
         <div
           className="aspect-inventory"
           style={{
             position: "relative",
             overflow: "hidden",
-            background: "var(--color-bg-surface)",
+            margin: "12px 12px 0",
+            borderRadius: "18px",
+            background: "var(--clay-inset-surface)",
+            border: "1px solid rgba(255, 255, 255, 0.82)",
+            boxShadow: "var(--shadow-clay-inset)",
             flexShrink: 0,
           }}
         >
@@ -230,17 +234,19 @@ export default function ItemCard({
             <div
               style={{
                 flexShrink: 0,
-                width: "32px",
-                height: "32px",
-                borderRadius: "8px",
-                background: "var(--color-bg-surface)",
+                width: "36px",
+                height: "36px",
+                borderRadius: "12px",
+                background: "linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                border: "1px solid var(--color-border)",
+                border: "1px solid rgba(255, 255, 255, 0.9)",
+                boxShadow:
+                  "3px 4px 8px rgba(37, 99, 235, 0.14), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9)",
               }}
             >
-              <Tv2 size={16} color="var(--color-accent-text)" />
+              <Tv2 size={17} color="var(--color-accent-text)" />
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <span

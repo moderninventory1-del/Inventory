@@ -388,7 +388,20 @@ export default function SearchFilterBar({
           pointerDownInsideRef.current = false;
         }, 150);
       }}
-      style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+      className="clay-search-tray"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: "12px",
+        padding: "14px 16px",
+        borderRadius: "26px",
+        background: "linear-gradient(145deg, rgba(255, 255, 255, 0.96) 0%, rgba(239, 244, 252, 0.94) 100%)",
+        backdropFilter: "blur(18px)",
+        WebkitBackdropFilter: "blur(18px)",
+        border: "1.5px solid rgba(255, 255, 255, 0.9)",
+        boxShadow:
+          "10px 14px 26px rgba(148, 163, 184, 0.25), -6px -6px 16px rgba(255, 255, 255, 0.92), inset 3px 3px 6px rgba(255, 255, 255, 0.95), inset -3px -3px 7px rgba(148, 163, 184, 0.14)",
+      }}
       data-filter-pending={isFiltering ? "" : undefined}
     >
       {/* ── Search Bar Row ── */}
@@ -411,7 +424,7 @@ export default function SearchFilterBar({
               border: "none",
               padding: "8px",
               cursor: "pointer",
-              color: "var(--color-text-muted)",
+              color: "var(--color-accent)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -443,13 +456,12 @@ export default function SearchFilterBar({
             placeholder={placeholder ?? "Search by model number or brand…"}
             className="input-field search-input"
             style={{
-              paddingLeft: "38px",
-              paddingRight: "86px",
-              height: "44px",
-              borderRadius: "var(--radius-md)",
+              paddingLeft: "40px",
+              paddingRight: "96px",
+              height: "46px",
+              borderRadius: "999px",
               fontSize: "14.5px",
-              fontWeight: 500,
-              boxShadow: "var(--shadow-card)",
+              fontWeight: 550,
             }}
             aria-label="Search inventory"
             enterKeyHint="search"
@@ -474,7 +486,7 @@ export default function SearchFilterBar({
               />
             )}
 
-            {/* Premium Apple Blue Search Button */}
+            {/* Sculpted Clay Blue Search Button */}
             <button
               type="submit"
               onMouseDown={(e) => e.preventDefault()}
@@ -486,17 +498,18 @@ export default function SearchFilterBar({
                 alignItems: "center",
                 justifyContent: "center",
                 gap: "5px",
-                padding: "7px 14px",
-                height: "32px",
-                borderRadius: "100px",
-                background: "var(--color-accent)",
+                padding: "7px 15px",
+                height: "34px",
+                borderRadius: "999px",
+                background: "var(--gradient-accent)",
                 color: "#ffffff",
-                border: "none",
+                border: "1px solid rgba(255, 255, 255, 0.35)",
                 fontSize: "13px",
-                fontWeight: 700,
+                fontWeight: 750,
                 cursor: "pointer",
-                boxShadow: "0 2px 8px rgba(0, 113, 227, 0.28)",
-                transition: "transform 150ms ease, opacity 150ms ease",
+                boxShadow:
+                  "0 6px 14px rgba(37, 99, 235, 0.36), inset 1.5px 2px 4px rgba(255, 255, 255, 0.42), inset -2px -2px 4px rgba(29, 78, 216, 0.48)",
+                transition: "transform 150ms ease, filter 150ms ease",
                 flexShrink: 0,
                 userSelect: "none",
               }}
@@ -514,13 +527,15 @@ export default function SearchFilterBar({
             onClick={handleClearSearch}
             className="search-clear-btn search-cancel-btn animate-fade-in"
             style={{
-              background: "transparent",
-              border: "none",
+              background: "var(--clay-surface)",
+              border: "1px solid rgba(255, 255, 255, 0.9)",
+              borderRadius: "999px",
+              boxShadow: "var(--shadow-clay-pill)",
               color: "var(--color-accent)",
-              fontSize: "14px",
-              fontWeight: 600,
+              fontSize: "13px",
+              fontWeight: 700,
               cursor: "pointer",
-              padding: "6px 8px",
+              padding: "8px 14px",
               flexShrink: 0,
               userSelect: "none",
             }}
@@ -534,7 +549,7 @@ export default function SearchFilterBar({
 
       <style>{`
         .search-submit-btn:hover {
-          opacity: 0.92;
+          filter: brightness(1.05);
         }
         .search-submit-btn:active {
           transform: scale(0.94) !important;
@@ -546,7 +561,7 @@ export default function SearchFilterBar({
           .search-submit-btn {
             padding: 7px 10px !important;
             border-radius: 50% !important;
-            width: 32px !important;
+            width: 34px !important;
           }
           .search-input {
             padding-right: 48px !important;
@@ -567,7 +582,7 @@ export default function SearchFilterBar({
           transform: scale(0.95) !important;
         }
         .sort-toggle-btn:hover {
-          border-color: var(--color-accent) !important;
+          transform: translateY(-1px);
         }
         .sort-toggle-btn:active {
           transform: scale(0.95) !important;
@@ -666,7 +681,7 @@ export default function SearchFilterBar({
           />
         )}
 
-        {/* Reset Filter Button — always aligned to the side of filters */}
+        {/* Reset Filter Button — Claymorphism Pill */}
         {hasFilters && (
           <button
             type="button"
@@ -676,14 +691,16 @@ export default function SearchFilterBar({
             style={{
               display: "inline-flex",
               alignItems: "center",
-              gap: "4px",
-              padding: "6px 12px",
-              borderRadius: "100px",
-              fontSize: "12px",
-              fontWeight: 500,
-              color: "var(--color-text-muted)",
-              background: "rgba(0, 0, 0, 0.03)",
-              border: "1px dashed var(--color-border)",
+              gap: "5px",
+              padding: "7px 14px",
+              borderRadius: "999px",
+              fontSize: "12.5px",
+              fontWeight: 650,
+              color: "#dc2626",
+              background: "linear-gradient(145deg, #fff5f5 0%, #ffe4e6 100%)",
+              border: "1px solid rgba(255, 255, 255, 0.88)",
+              boxShadow:
+                "4px 5px 11px rgba(239, 68, 68, 0.14), -3px -3px 8px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9)",
               cursor: "pointer",
               whiteSpace: "nowrap",
               flexShrink: 0,
@@ -698,13 +715,13 @@ export default function SearchFilterBar({
         )}
       </div>
 
-      {/* ── Toggle Sort Button (distinct rounded-rectangle shape, custom colour & increased gap) ── */}
+      {/* ── Toggle Sort Button (Claymorphism Sculpted Capsule) ── */}
       <div
         style={{
           display: "flex",
           justifyContent: "flex-end",
           alignItems: "center",
-          marginTop: "12px",
+          marginTop: "2px",
           paddingRight: "2px",
         }}
       >
@@ -737,25 +754,22 @@ export default function SearchFilterBar({
                 display: "inline-flex",
                 alignItems: "center",
                 gap: "6px",
-                padding: "6px 12px",
-                borderRadius: "8px",
+                padding: "7px 14px",
+                borderRadius: "999px",
                 fontSize: "12.5px",
-                fontWeight: 700,
+                fontWeight: 750,
                 letterSpacing: "-0.01em",
                 cursor: "pointer",
-                border:
-                  filters.sort === "oldest"
-                    ? "1px solid #005bb5"
-                    : "1px solid #0f172a",
+                border: "1px solid rgba(255, 255, 255, 0.35)",
                 background:
                   filters.sort === "oldest"
-                    ? "var(--color-accent)"
-                    : "#1e293b",
+                    ? "var(--gradient-accent)"
+                    : "linear-gradient(145deg, #334155 0%, #1e293b 100%)",
                 color: "#ffffff",
                 boxShadow:
                   filters.sort === "oldest"
-                    ? "0 2px 8px rgba(0, 113, 227, 0.35)"
-                    : "0 2px 6px rgba(15, 23, 42, 0.16)",
+                    ? "0 6px 14px rgba(37, 99, 235, 0.34), -2px -2px 6px rgba(255, 255, 255, 0.7), inset 1.5px 2px 4px rgba(255, 255, 255, 0.4)"
+                    : "0 6px 14px rgba(15, 23, 42, 0.24), -2px -2px 6px rgba(255, 255, 255, 0.75), inset 1.5px 2px 4px rgba(255, 255, 255, 0.22)",
                 transition: "all 180ms cubic-bezier(0.16, 1, 0.3, 1)",
                 userSelect: "none",
               }}
@@ -766,7 +780,7 @@ export default function SearchFilterBar({
                 strokeWidth={2.5}
                 style={{
                   flexShrink: 0,
-                  color: filters.sort === "oldest" ? "#ffffff" : "#94a3b8",
+                  color: filters.sort === "oldest" ? "#ffffff" : "#cbd5e1",
                 }}
               />
               <span>Sort: {sortLabel}</span>

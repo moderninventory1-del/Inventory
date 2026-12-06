@@ -1,62 +1,99 @@
 @import "tailwindcss";
 
 /* ============================================================
-   Apple-Inspired White Theme Variables & Design Tokens
+   Premium Claymorphism Design System — Tokens & Foundations
    ============================================================ */
 
 :root {
-  /* Canvas & backgrounds */
-  --color-bg-primary: #fbfbfd;
-  --color-bg-secondary: #f5f5f7;
-  --color-bg-card: #ffffff;
-  --color-bg-surface: #f0f0f2;
+  /* Soft Pastel Studio Canvas & Clay Surfaces */
+  --color-bg-primary: #ecf1f9;
+  --color-bg-secondary: #e5ecf6;
+  --color-bg-card: #f8faff;
+  --color-bg-surface: #e7eef8;
+  --clay-surface: linear-gradient(145deg, #ffffff 0%, #f1f5fc 100%);
+  --clay-surface-soft: linear-gradient(145deg, #fafcff 0%, #edf2fa 100%);
+  --clay-inset-surface: linear-gradient(145deg, #e5ecf6 0%, #f1f5fc 100%);
 
   /* Typography Tokens */
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display",
     "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 
-  /* Typography Colors — High contrast, crisp Apple slate/dark */
-  --color-text-primary: #111827;
-  --color-text-secondary: #374151;
+  /* Typography Colors — Crisp dark slate for sharp readability */
+  --color-text-primary: #172135;
+  --color-text-secondary: #3b4963;
   --color-text-muted: #64748b;
 
-  /* Borders & Dividers */
-  --color-border: rgba(0, 0, 0, 0.08);
-  --color-border-hover: rgba(0, 0, 0, 0.16);
+  /* Light Rim Borders & Subtle Dividers */
+  --color-border: rgba(255, 255, 255, 0.85);
+  --color-border-subtle: rgba(148, 163, 184, 0.22);
+  --color-border-hover: rgba(59, 130, 246, 0.35);
 
-  /* Accents — Primary Blue #2563EB (Brand Guidelines) */
+  /* Accents — Sculpted Cobalt Blue Clay */
   --color-accent: #2563eb;
   --color-accent-hover: #1d4ed8;
-  --color-accent-glow: rgba(37, 99, 235, 0.08);
-  --color-accent-text: #2563eb;
-  --gradient-accent: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  --color-accent-glow: rgba(37, 99, 235, 0.12);
+  --color-accent-text: #1d4ed8;
+  --gradient-accent: linear-gradient(145deg, #4f8ef7 0%, #2563eb 55%, #1d4ed8 100%);
 
   /* Semantic Feedback */
-  --color-success: #34c759;
-  --color-warning: #ff9500;
-  --color-danger: #ff3b30;
-  --color-danger-dim: rgba(255, 59, 48, 0.08);
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --color-danger-dim: rgba(239, 68, 68, 0.1);
 
-  /* Shadows — Soft, diffused, elegant */
-  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.03), 0 4px 14px rgba(0, 0, 0, 0.03);
-  --shadow-card-hover: 0 6px 24px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.03);
-  --shadow-modal: 0 20px 60px rgba(0, 0, 0, 0.15), 0 4px 16px rgba(0, 0, 0, 0.06);
-  --shadow-input-focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
+  /* Signature Claymorphism 3D Shadows (Outer Soft Drop + Outer Top-Left Glow + Inner Specular Bevels) */
+  --shadow-card:
+    10px 12px 24px rgba(148, 163, 184, 0.26),
+    -6px -6px 16px rgba(255, 255, 255, 0.92),
+    inset 3px 3px 6px rgba(255, 255, 255, 0.95),
+    inset -3px -3px 8px rgba(148, 163, 184, 0.14);
 
-  /* Radii */
-  --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
-  --radius-xl: 28px;
+  --shadow-card-hover:
+    14px 18px 32px rgba(148, 163, 184, 0.34),
+    -8px -8px 20px rgba(255, 255, 255, 0.98),
+    inset 3px 3px 7px rgba(255, 255, 255, 1),
+    inset -3px -3px 8px rgba(148, 163, 184, 0.18);
+
+  --shadow-clay-pill:
+    5px 6px 14px rgba(148, 163, 184, 0.24),
+    -4px -4px 10px rgba(255, 255, 255, 0.92),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.95),
+    inset -2px -2px 5px rgba(148, 163, 184, 0.16);
+
+  --shadow-clay-inset:
+    inset 4px 4px 9px rgba(148, 163, 184, 0.3),
+    inset -4px -4px 9px rgba(255, 255, 255, 0.9);
+
+  --shadow-clay-accent:
+    0 10px 22px -4px rgba(37, 99, 235, 0.38),
+    -3px -3px 10px rgba(255, 255, 255, 0.7),
+    inset 2px 3px 5px rgba(255, 255, 255, 0.42),
+    inset -3px -4px 7px rgba(29, 78, 216, 0.52);
+
+  --shadow-modal:
+    0 28px 64px rgba(15, 23, 42, 0.22),
+    inset 4px 4px 8px rgba(255, 255, 255, 0.95),
+    inset -4px -4px 10px rgba(148, 163, 184, 0.16);
+
+  --shadow-input-focus:
+    inset 2px 2px 6px rgba(37, 99, 235, 0.12),
+    inset -2px -2px 6px rgba(255, 255, 255, 0.9),
+    0 0 0 4px rgba(59, 130, 246, 0.18);
+
+  /* Generous Puffy Clay Radii */
+  --radius-sm: 14px;
+  --radius-md: 22px;
+  --radius-lg: 28px;
+  --radius-xl: 34px;
 
   /* Motion */
-  --transition-fast: 150ms cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-base: 250ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-base: 260ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* ============================================================
-   Base Styles
+   Base Styles & Ambient Studio Backdrop
    ============================================================ */
 
 *,
@@ -66,7 +103,7 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation; /* Disables double-tap to zoom, removes 300ms touch delay */
+  touch-action: manipulation;
 }
 
 html {
@@ -75,13 +112,19 @@ html {
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  touch-action: pan-x pan-y; /* Disables pinch zoom */
+  touch-action: pan-x pan-y;
   overscroll-behavior-y: none;
+  background-color: var(--color-bg-primary);
 }
 
 body {
   font-family: var(--font-sans);
   background-color: var(--color-bg-primary);
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(219, 234, 254, 0.72) 0%, transparent 42%),
+    radial-gradient(circle at 88% 14%, rgba(224, 231, 255, 0.65) 0%, transparent 40%),
+    radial-gradient(circle at 50% 88%, rgba(241, 245, 249, 0.85) 0%, transparent 50%);
+  background-attachment: fixed;
   color: var(--color-text-primary);
   min-height: 100dvh;
   line-height: 1.55;
@@ -92,7 +135,6 @@ body {
   -webkit-touch-callout: none;
 }
 
-/* Ensure inputs never trigger iOS Safari auto-zoom on focus (requires >=16px) */
 @media screen and (max-width: 768px) {
   input,
   select,
@@ -101,24 +143,24 @@ body {
   }
 }
 
-/* Scrollbar — minimal & unobtrusive */
+/* Scrollbar — soft clay track */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.14);
-  border-radius: 3px;
+  background: rgba(100, 116, 139, 0.25);
+  border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.24);
+  background: rgba(100, 116, 139, 0.4);
 }
 
 /* ============================================================
-   Typography Hierarchy & Utilities
+   Claymorphism Typography Hierarchy
    ============================================================ */
 
 h1,
@@ -133,29 +175,47 @@ h6 {
 }
 
 h1 {
-  font-weight: 800;
+  font-weight: 850;
   letter-spacing: -0.035em;
+  text-shadow:
+    0 2px 0 rgba(255, 255, 255, 0.92),
+    0 6px 14px rgba(148, 163, 184, 0.26);
 }
 
 h2 {
-  font-weight: 750;
+  font-weight: 800;
   letter-spacing: -0.025em;
+  text-shadow:
+    0 1.5px 0 rgba(255, 255, 255, 0.9),
+    0 4px 10px rgba(148, 163, 184, 0.18);
 }
 
 h3 {
-  font-weight: 700;
+  font-weight: 750;
   letter-spacing: -0.02em;
 }
 
 h4 {
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -0.015em;
 }
 
 h5,
 h6 {
-  font-weight: 600;
+  font-weight: 650;
   letter-spacing: -0.01em;
+}
+
+/* Clay heading capsule helper for section headers */
+.clay-heading-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--clay-surface);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--shadow-clay-pill);
 }
 
 /* Monospace & Tabular Technical Identifiers */
@@ -171,27 +231,30 @@ h6 {
   font-feature-settings: "tnum";
 }
 
-/* Highlighted Model / Part Number Badge */
+/* Highlighted Model / Part Number Badge (Sculpted Clay Well) */
 .model-highlight-badge {
   font-family: var(--font-mono);
-  font-weight: 700;
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.015em;
   color: var(--color-text-primary);
-  background: var(--color-bg-surface);
-  border: 1px solid var(--color-border);
-  padding: 2px 8px;
-  border-radius: 6px;
+  background: var(--clay-inset-surface);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 2px 2px 5px rgba(148, 163, 184, 0.25),
+    inset -2px -2px 5px rgba(255, 255, 255, 0.85);
+  padding: 3px 10px;
+  border-radius: 10px;
   display: inline-block;
 }
 
 /* ============================================================
-   Card Component
+   Claymorphism Card Component
    ============================================================ */
 
 .card {
-  background-color: var(--color-bg-card);
-  border: 1px solid var(--color-border);
+  background: var(--clay-surface);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
   transition: transform var(--transition-base),
@@ -201,15 +264,16 @@ h6 {
 
 .card:hover {
   box-shadow: var(--shadow-card-hover);
-  border-color: var(--color-border-hover);
+  border-color: rgba(255, 255, 255, 0.98);
+  transform: translateY(-2px);
 }
 
 .card:active {
-  transform: scale(0.992);
+  transform: scale(0.988);
 }
 
 /* ============================================================
-   Buttons
+   Claymorphism Buttons
    ============================================================ */
 
 .btn-primary {
@@ -217,25 +281,31 @@ h6 {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 20px;
-  background: var(--color-accent);
+  padding: 11px 22px;
+  background: var(--gradient-accent);
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 14px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-clay-accent);
   cursor: pointer;
-  transition: opacity var(--transition-fast),
-    transform var(--transition-fast),
-    box-shadow var(--transition-fast);
+  transition: transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
   text-decoration: none;
   letter-spacing: 0.01em;
   user-select: none;
 }
 
 .btn-primary:hover {
-  opacity: 0.92;
-  box-shadow: 0 3px 14px rgba(0, 113, 227, 0.32);
+  transform: translateY(-1.5px);
+  filter: brightness(1.04);
+  box-shadow:
+    0 14px 26px -4px rgba(37, 99, 235, 0.46),
+    -3px -3px 10px rgba(255, 255, 255, 0.78),
+    inset 2px 3px 6px rgba(255, 255, 255, 0.48),
+    inset -3px -4px 7px rgba(29, 78, 216, 0.55);
 }
 
 .btn-primary:active {
@@ -243,7 +313,7 @@ h6 {
 }
 
 .btn-primary:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
@@ -255,12 +325,13 @@ h6 {
   justify-content: center;
   gap: 8px;
   padding: 10px 20px;
-  background: #ffffff;
+  background: var(--clay-surface);
   color: var(--color-text-secondary);
-  font-weight: 500;
+  font-weight: 650;
   font-size: 14px;
-  border: 1px solid var(--color-border);
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
   border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-clay-pill);
   cursor: pointer;
   transition: all var(--transition-fast);
   text-decoration: none;
@@ -268,9 +339,13 @@ h6 {
 }
 
 .btn-secondary:hover {
-  background: var(--color-bg-surface);
-  color: var(--color-text-primary);
-  border-color: var(--color-border-hover);
+  color: var(--color-accent-text);
+  transform: translateY(-1px);
+  box-shadow:
+    7px 9px 18px rgba(148, 163, 184, 0.3),
+    -5px -5px 12px rgba(255, 255, 255, 0.96),
+    inset 2px 2px 5px rgba(255, 255, 255, 1),
+    inset -2px -2px 5px rgba(148, 163, 184, 0.16);
 }
 
 .btn-secondary:active {
@@ -282,21 +357,30 @@ h6 {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 8px 16px;
-  background: var(--color-danger-dim);
-  color: var(--color-danger);
-  font-weight: 500;
+  padding: 9px 18px;
+  background: linear-gradient(145deg, #fff1f2 0%, #ffe4e6 100%);
+  color: #dc2626;
+  font-weight: 700;
   font-size: 13px;
-  border: 1px solid rgba(255, 59, 48, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: var(--radius-sm);
+  box-shadow:
+    5px 5px 12px rgba(239, 68, 68, 0.16),
+    -3px -3px 8px rgba(255, 255, 255, 0.9),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.9),
+    inset -2px -2px 5px rgba(239, 68, 68, 0.14);
   cursor: pointer;
   transition: all var(--transition-fast);
   user-select: none;
 }
 
 .btn-danger:hover {
-  background: rgba(255, 59, 48, 0.12);
-  border-color: rgba(255, 59, 48, 0.25);
+  transform: translateY(-1px);
+  box-shadow:
+    7px 8px 16px rgba(239, 68, 68, 0.24),
+    -4px -4px 10px rgba(255, 255, 255, 0.95),
+    inset 2px 2px 4px rgba(255, 255, 255, 0.95),
+    inset -2px -2px 5px rgba(239, 68, 68, 0.18);
 }
 
 .btn-danger:active {
@@ -304,20 +388,22 @@ h6 {
 }
 
 /* ============================================================
-   Form Inputs
+   Claymorphism Form Inputs (Soft Recessed Clay Wells)
    ============================================================ */
 
 .input-field {
   width: 100%;
-  padding: 10px 14px;
-  background-color: #ffffff;
-  border: 1px solid var(--color-border);
+  padding: 11px 16px;
+  background: var(--clay-inset-surface);
+  border: 1.5px solid rgba(255, 255, 255, 0.8);
   border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-clay-inset);
   color: var(--color-text-primary);
   font-size: 14.5px;
-  font-weight: 500;
+  font-weight: 550;
   font-family: inherit;
-  transition: border-color var(--transition-fast),
+  transition: background var(--transition-fast),
+    border-color var(--transition-fast),
     box-shadow var(--transition-fast);
   outline: none;
 }
@@ -327,62 +413,77 @@ h6 {
 }
 
 .input-field:focus {
-  border-color: var(--color-accent);
+  background: linear-gradient(145deg, #ffffff 0%, #f4f7fd 100%);
+  border-color: rgba(59, 130, 246, 0.5);
   box-shadow: var(--shadow-input-focus);
 }
 
 .input-label {
   display: block;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-text-primary);
-  margin-bottom: 6px;
+  margin-bottom: 7px;
   letter-spacing: 0.005em;
 }
 
 /* ============================================================
-   Badges
+   Claymorphism Badges
    ============================================================ */
 
 .badge {
   display: inline-flex;
   align-items: center;
-  padding: 3px 10px;
-  border-radius: 100px;
+  gap: 4px;
+  padding: 4px 11px;
+  border-radius: 999px;
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-weight: 750;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.85);
 }
 
 .badge-accent {
-  background: var(--color-accent-glow);
-  color: var(--color-accent-text);
-  border: 1px solid rgba(0, 113, 227, 0.16);
+  background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+  color: #1d4ed8;
+  box-shadow:
+    3px 4px 9px rgba(37, 99, 235, 0.16),
+    -2px -2px 6px rgba(255, 255, 255, 0.88),
+    inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9),
+    inset -1.5px -1.5px 4px rgba(37, 99, 235, 0.14);
 }
 
 .badge-success {
-  background: rgba(52, 199, 89, 0.08);
-  color: #248a3d;
-  border: 1px solid rgba(52, 199, 89, 0.15);
+  background: linear-gradient(145deg, #f0fdf4 0%, #d1fae5 100%);
+  color: #065f46;
+  box-shadow:
+    3px 4px 9px rgba(16, 185, 129, 0.16),
+    -2px -2px 6px rgba(255, 255, 255, 0.88),
+    inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9),
+    inset -1.5px -1.5px 4px rgba(16, 185, 129, 0.14);
 }
 
 .badge-danger {
-  background: var(--color-danger-dim);
-  color: var(--color-danger);
-  border: 1px solid rgba(255, 59, 48, 0.12);
+  background: linear-gradient(145deg, #fff1f2 0%, #ffe4e6 100%);
+  color: #dc2626;
+  box-shadow:
+    3px 4px 9px rgba(239, 68, 68, 0.16),
+    -2px -2px 6px rgba(255, 255, 255, 0.88),
+    inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9),
+    inset -1.5px -1.5px 4px rgba(239, 68, 68, 0.14);
 }
 
 /* ============================================================
-   Skeleton Shimmer
+   Clay Skeleton Shimmer
    ============================================================ */
 
 .skeleton {
   background: linear-gradient(
     90deg,
-    rgba(0, 0, 0, 0.035) 25%,
-    rgba(0, 0, 0, 0.075) 50%,
-    rgba(0, 0, 0, 0.035) 75%
+    rgba(203, 213, 225, 0.28) 25%,
+    rgba(255, 255, 255, 0.72) 50%,
+    rgba(203, 213, 225, 0.28) 75%
   );
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.5s infinite ease-in-out;
@@ -422,7 +523,7 @@ h6 {
 
 .divider {
   height: 1px;
-  background: var(--color-border);
+  background: var(--color-border-subtle);
   border: none;
   margin: 0;
 }
@@ -437,7 +538,8 @@ h6 {
 }
 
 /* Touch feedback for pills */
-.filter-pill:active {
+.filter-pill:active,
+.clay-status-pill:active {
   transform: scale(0.95) !important;
 }
 
@@ -467,18 +569,18 @@ h6 {
 
 .filter-progress-track {
   position: relative;
-  height: 2px;
+  height: 3px;
   width: 100%;
   overflow: hidden;
-  border-radius: 100px;
-  background: rgba(37, 99, 235, 0.12);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.14);
   margin-top: 8px;
 }
 
 .filter-progress-indicator {
   height: 100%;
   width: 35%;
-  border-radius: 100px;
+  border-radius: 999px;
   background: linear-gradient(90deg, transparent 0%, var(--color-accent) 50%, transparent 100%);
   animation: filterBarSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }

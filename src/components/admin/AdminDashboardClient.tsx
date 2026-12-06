@@ -11,13 +11,11 @@ import {
   TrendingUp,
   PlusCircle,
   Tv2,
-  WifiOff,
-  RefreshCw,
-  CheckCircle2,
 } from "lucide-react";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import AdminNotSureModal from "@/components/admin/AdminNotSureModal";
 import AdminOfflineActivitiesCard from "@/components/admin/AdminOfflineActivitiesCard";
+import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 import { getOptimizedImageUrl } from "@/lib/utils";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
@@ -133,11 +131,8 @@ export default function AdminDashboardClient({
 }: AdminDashboardClientProps) {
   const {
     isOnline,
-    isSyncingAdmin,
-    adminItemCount,
     adminSyncVersion,
     adminActivityVersion,
-    syncAdminNow,
   } = useOfflineSync();
 
   const [stats, setStats] = useState<DashboardStats>(initialStats);
@@ -226,68 +221,11 @@ export default function AdminDashboardClient({
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
           <MobileMenuButton />
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <h1 style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.035em", margin: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <h1 style={{ fontSize: "26px", fontWeight: 850, letterSpacing: "-0.035em", margin: 0 }}>
                 Dashboard
               </h1>
-              {!isOnline ? (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "#b45309",
-                    background: "rgba(245, 158, 11, 0.12)",
-                    border: "1px solid rgba(245, 158, 11, 0.3)",
-                  }}
-                >
-                  <WifiOff size={11} />
-                  <span>Offline DB{adminItemCount > 0 ? ` (${adminItemCount})` : ""}</span>
-                </span>
-              ) : isSyncingAdmin ? (
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "var(--color-accent)",
-                    background: "var(--color-accent-glow)",
-                  }}
-                >
-                  <RefreshCw size={11} className="animate-spin" />
-                  <span>Syncing…</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void syncAdminNow(true)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "4px",
-                    padding: "2px 9px",
-                    borderRadius: "100px",
-                    fontSize: "11px",
-                    fontWeight: 700,
-                    color: "#059669",
-                    background: "rgba(16, 185, 129, 0.1)",
-                    border: "1px solid rgba(16, 185, 129, 0.25)",
-                    cursor: "pointer",
-                  }}
-                  title="Tap to sync latest database"
-                >
-                  <CheckCircle2 size={11} />
-                  <span>Offline Ready</span>
-                </button>
-              )}
+              <ConnectionStatusPill scope="admin" size="md" interactive />
             </div>
             <p
               style={{
@@ -368,11 +306,13 @@ export default function AdminDashboardClient({
               </div>
               <div
                 style={{
-                  width: "40px",
-                  height: "40px",
-                  borderRadius: "var(--radius-sm)",
+                  width: "44px",
+                  height: "44px",
+                  borderRadius: "14px",
                   background: bg,
-                  border: `1px solid ${border}`,
+                  border: "1px solid rgba(255, 255, 255, 0.88)",
+                  boxShadow:
+                    "4px 5px 12px rgba(148, 163, 184, 0.2), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -483,11 +423,13 @@ export default function AdminDashboardClient({
                 >
                   <div
                     style={{
-                      width: "48px",
-                      height: "36px",
-                      borderRadius: "6px",
+                      width: "50px",
+                      height: "38px",
+                      borderRadius: "10px",
                       overflow: "hidden",
-                      background: "var(--color-bg-surface)",
+                      background: "var(--clay-inset-surface)",
+                      border: "1px solid rgba(255, 255, 255, 0.8)",
+                      boxShadow: "var(--shadow-clay-inset)",
                       flexShrink: 0,
                       position: "relative",
                     }}

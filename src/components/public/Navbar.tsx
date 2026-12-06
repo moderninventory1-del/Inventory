@@ -5,13 +5,12 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { MapPin, Phone, ExternalLink, WifiOff } from "lucide-react";
+import { MapPin, Phone, ExternalLink } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
-import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
+import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { isOnline } = useOfflineSync();
 
   // On the homepage, the page itself renders the sticky search & filter bar in the top CTA area
   if (pathname === "/") {
@@ -38,25 +37,7 @@ export default function Navbar() {
                 <Link href="/" className="navbar-brand-title">
                   Modern Electronics
                 </Link>
-                {!isOnline ? (
-                  <span
-                    className="navbar-live-pill"
-                    style={{
-                      color: "#b45309",
-                      background: "rgba(245, 158, 11, 0.12)",
-                      borderColor: "rgba(245, 158, 11, 0.3)",
-                    }}
-                    title="Viewing Offline Database"
-                  >
-                    <WifiOff size={10} />
-                    Offline DB
-                  </span>
-                ) : (
-                  <span className="navbar-live-pill" title="Live Stock Inventory Available">
-                    <span className="navbar-live-dot" />
-                    Live Stock
-                  </span>
-                )}
+                <ConnectionStatusPill scope="public" size="sm" />
               </div>
 
               {/* Desktop-only secondary address line inside brand info */}
@@ -116,11 +97,13 @@ export default function Navbar() {
           position: sticky;
           top: 0;
           z-index: 50;
-          background: rgba(255, 255, 255, 0.94);
+          background: linear-gradient(180deg, rgba(248, 250, 255, 0.94) 0%, rgba(238, 243, 251, 0.9) 100%);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
-          border-bottom: 1px solid var(--color-border);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+          border-bottom: 1.5px solid rgba(255, 255, 255, 0.85);
+          box-shadow:
+            0 10px 26px rgba(148, 163, 184, 0.2),
+            inset 0 -2px 6px rgba(148, 163, 184, 0.12);
         }
 
         .public-navbar-inner {
@@ -148,16 +131,20 @@ export default function Navbar() {
         }
 
         .navbar-brand-badge {
-          width: 36px;
-          height: 36px;
-          border-radius: 10px;
-          background: linear-gradient(135deg, #0071e3 0%, #0051a8 100%);
+          width: 38px;
+          height: 38px;
+          border-radius: 13px;
+          background: linear-gradient(145deg, #4f8ef7 0%, #2563eb 55%, #1d4ed8 100%);
           color: #ffffff;
           display: flex;
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
-          box-shadow: 0 2px 8px rgba(0, 113, 227, 0.3);
+          border: 1px solid rgba(255, 255, 255, 0.38);
+          box-shadow:
+            4px 6px 14px rgba(37, 99, 235, 0.34),
+            -2px -2px 6px rgba(255, 255, 255, 0.72),
+            inset 2px 2px 4px rgba(255, 255, 255, 0.44);
           text-decoration: none;
           transition: transform 140ms ease;
         }
@@ -262,15 +249,19 @@ export default function Navbar() {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 7px 14px;
-          border-radius: 100px;
+          padding: 8px 15px;
+          border-radius: 999px;
           font-size: 12.5px;
-          font-weight: 700;
+          font-weight: 750;
           color: #ffffff !important;
-          background: linear-gradient(180deg, #0077ed 0%, #0066cc 100%);
+          background: linear-gradient(145deg, #4f8ef7 0%, #2563eb 55%, #1d4ed8 100%);
+          border: 1px solid rgba(255, 255, 255, 0.35);
           text-decoration: none;
           flex-shrink: 0;
-          box-shadow: 0 2px 8px rgba(0, 113, 227, 0.28);
+          box-shadow:
+            0 6px 14px -2px rgba(37, 99, 235, 0.36),
+            -2px -2px 6px rgba(255, 255, 255, 0.72),
+            inset 2px 2px 4px rgba(255, 255, 255, 0.42);
           transition: transform 140ms ease, box-shadow 140ms ease;
           user-select: none;
         }
