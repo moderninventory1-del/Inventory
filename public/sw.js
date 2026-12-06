@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v11";
+const CACHE_VERSION = "modern-electronics-v12";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -34,6 +34,15 @@ const PRECACHE_ASSETS = [
   "/apple-touch-icon.png",
   "/favicon.ico",
 ];
+
+const INSTANT_SHELL_ROUTES = new Set([
+  "/",
+  "/item-view",
+  "/admin",
+  "/admin/inventory",
+  "/admin/item-view",
+  "/admin/item-edit",
+]);
 
 function isPublicItemRoute(pathname) {
   return /^\/item\/[^/]+$/.test(pathname);
@@ -389,6 +398,38 @@ self.addEventListener("fetch", (event) => {
 
   if (isRsc && !isPrefetch) {
     const rscKey = `${url.origin}${url.pathname}?__rsc=1`;
+
+    if (INSTANT_SHELL_ROUTES.has(url.pathname)) {
+      event.respondWith(
+        caches.open(STATIC_CACHE).then(async (cache) => {
+          const cachedRsc = await cache.match(rscKey);
+          const networkPromise = fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+            .then((networkResponse) => {
+              if (networkResponse && networkResponse.ok && !networkResponse.redirected) {
+                cache.put(rscKey, networkResponse.clone());
+              } else if (
+                url.pathname.startsWith("/admin") &&
+                networkResponse &&
+                (networkResponse.redirected || networkResponse.status === 401)
+              ) {
+                cache.delete(rscKey);
+              }
+              return networkResponse;
+            })
+            .catch(() => null);
+
+          if (cachedRsc) {
+            event.waitUntil(networkPromise);
+            return cachedRsc;
+          }
+
+          const netRes = await networkPromise;
+          return netRes || Response.error();
+        })
+      );
+      return;
+    }
+
     event.respondWith(
       fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {
@@ -399,17 +440,6 @@ self.addEventListener("fetch", (event) => {
           ) {
             if (isPublicItemRoute(url.pathname) || isAdminItemRoute(url.pathname)) {
               putOpenedPage(rscKey, networkResponse.clone());
-            } else if (
-              url.pathname === "/" ||
-              url.pathname === "/item-view" ||
-              url.pathname === "/admin" ||
-              url.pathname === "/admin/inventory" ||
-              url.pathname === "/admin/item-view" ||
-              url.pathname === "/admin/item-edit"
-            ) {
-              caches
-                .open(STATIC_CACHE)
-                .then((c) => c.put(rscKey, networkResponse.clone()));
             }
           }
           return networkResponse;
@@ -432,9 +462,48 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // F. HTML Document Page Navigations -> Network with timeout + Offline Page / App Shell fallback
+  // F. HTML Document Page Navigations -> Instant Stale-While-Revalidate for shell routes, Network-First for others
   if (request.mode === "navigate") {
     const pageKey = `${url.origin}${url.pathname}`;
+
+    if (INSTANT_SHELL_ROUTES.has(url.pathname)) {
+      event.respondWith(
+        caches.open(STATIC_CACHE).then(async (cache) => {
+          const cachedHtml =
+            (await cache.match(pageKey)) || (await caches.match(url.pathname));
+
+          const networkPromise = fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+            .then((networkResponse) => {
+              if (networkResponse && networkResponse.ok && !networkResponse.redirected) {
+                cache.put(pageKey, networkResponse.clone());
+              } else if (
+                url.pathname.startsWith("/admin") &&
+                networkResponse &&
+                (networkResponse.redirected || networkResponse.status === 401)
+              ) {
+                cache.delete(pageKey);
+                cache.delete(`${url.origin}${url.pathname}?__rsc=1`);
+              }
+              return networkResponse;
+            })
+            .catch(() => null);
+
+          if (cachedHtml) {
+            event.waitUntil(networkPromise);
+            return cachedHtml;
+          }
+
+          const netRes = await networkPromise;
+          if (netRes) return netRes;
+          return (
+            (await caches.match(url.pathname.startsWith("/admin") ? "/admin" : "/")) ||
+            Response.error()
+          );
+        })
+      );
+      return;
+    }
+
     event.respondWith(
       fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {

@@ -12,9 +12,11 @@ import {
   LogOut,
 } from "lucide-react";
 import SlideToSignOutModal from "./SlideToSignOutModal";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 export default function AdminBottomNav() {
   const pathname = usePathname();
+  const { isOnline } = useOfflineSync();
   const [showSignOutModal, setShowSignOutModal] = useState(false);
 
   function isDashboardActive() {
@@ -140,59 +142,110 @@ export default function AdminBottomNav() {
         </Link>
 
         {/* 3. Add Item Tab */}
-        <Link
-          href="/admin/inventory/new"
-          className="admin-bottom-nav-item"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "3px",
-            flex: 1,
-            padding: "6px 4px",
-            textDecoration: "none",
-            borderRadius: "12px",
-            color: isNewItemActive()
-              ? "var(--color-accent)"
-              : "var(--color-text-muted)",
-            background: isNewItemActive()
-              ? "rgba(0, 113, 227, 0.07)"
-              : "transparent",
-            transition: "all 150ms cubic-bezier(0.16, 1, 0.3, 1)",
-            userSelect: "none",
-          }}
-        >
-          <div
+        {isOnline ? (
+          <Link
+            href="/admin/inventory/new"
+            className="admin-bottom-nav-item"
             style={{
               display: "flex",
+              flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              width: "28px",
-              height: "28px",
-              borderRadius: "50%",
-              background: isNewItemActive()
-                ? "var(--gradient-accent)"
-                : "rgba(0, 113, 227, 0.1)",
-              color: isNewItemActive() ? "#ffffff" : "var(--color-accent)",
-              transition: "all 150ms cubic-bezier(0.16, 1, 0.3, 1)",
-            }}
-          >
-            <PlusCircle size={18} strokeWidth={2.2} />
-          </div>
-          <span
-            style={{
-              fontSize: "11px",
-              fontWeight: isNewItemActive() ? 700 : 600,
-              letterSpacing: "-0.01em",
+              gap: "3px",
+              flex: 1,
+              padding: "6px 4px",
+              textDecoration: "none",
+              borderRadius: "12px",
               color: isNewItemActive()
                 ? "var(--color-accent)"
                 : "var(--color-text-muted)",
+              background: isNewItemActive()
+                ? "rgba(0, 113, 227, 0.07)"
+                : "transparent",
+              transition: "all 150ms cubic-bezier(0.16, 1, 0.3, 1)",
+              userSelect: "none",
             }}
           >
-            Add Item
-          </span>
-        </Link>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                background: isNewItemActive()
+                  ? "var(--gradient-accent)"
+                  : "rgba(0, 113, 227, 0.1)",
+                color: isNewItemActive() ? "#ffffff" : "var(--color-accent)",
+                transition: "all 150ms cubic-bezier(0.16, 1, 0.3, 1)",
+              }}
+            >
+              <PlusCircle size={18} strokeWidth={2.2} />
+            </div>
+            <span
+              style={{
+                fontSize: "11px",
+                fontWeight: isNewItemActive() ? 700 : 600,
+                letterSpacing: "-0.01em",
+                color: isNewItemActive()
+                  ? "var(--color-accent)"
+                  : "var(--color-text-muted)",
+              }}
+            >
+              Add Item
+            </span>
+          </Link>
+        ) : (
+          <button
+            type="button"
+            disabled
+            aria-disabled="true"
+            title="Connect to internet to add new items"
+            className="admin-bottom-nav-item"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "3px",
+              flex: 1,
+              padding: "6px 4px",
+              border: "none",
+              background: "transparent",
+              borderRadius: "12px",
+              color: "var(--color-text-muted)",
+              opacity: 0.45,
+              cursor: "not-allowed",
+              userSelect: "none",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "28px",
+                height: "28px",
+                borderRadius: "50%",
+                background: "rgba(0, 0, 0, 0.06)",
+                color: "var(--color-text-muted)",
+              }}
+            >
+              <PlusCircle size={18} strokeWidth={2} />
+            </div>
+            <span
+              style={{
+                fontSize: "11px",
+                fontWeight: 500,
+                letterSpacing: "-0.01em",
+                color: "var(--color-text-muted)",
+              }}
+            >
+              Add Item
+            </span>
+          </button>
+        )}
 
         {/* 4. Sign Out Tab with Slide-to-Sign-Out Modal */}
         <button

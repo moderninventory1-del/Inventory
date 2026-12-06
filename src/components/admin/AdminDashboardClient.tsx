@@ -304,10 +304,31 @@ export default function AdminDashboardClient({
 
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
           <AdminNotSureModal />
-          <Link href="/admin/inventory/new" className="btn-primary">
-            <PlusCircle size={16} />
-            Add Item
-          </Link>
+          {isOnline ? (
+            <Link href="/admin/inventory/new" className="btn-primary">
+              <PlusCircle size={16} />
+              Add Item
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              aria-disabled="true"
+              className="btn-secondary"
+              title="Connect to internet to add new items"
+              style={{
+                background: "var(--color-bg-surface)",
+                color: "var(--color-text-muted)",
+                border: "1px solid var(--color-border)",
+                opacity: 0.55,
+                cursor: "not-allowed",
+                boxShadow: "none",
+              }}
+            >
+              <PlusCircle size={16} />
+              Add Item
+            </button>
+          )}
         </div>
       </div>
 
@@ -405,14 +426,37 @@ export default function AdminDashboardClient({
           >
             <Tv2 size={40} strokeWidth={1} style={{ margin: "0 auto 12px" }} />
             <p style={{ fontSize: "14px" }}>No items yet. Add your first TV to get started.</p>
-            <Link
-              href="/admin/inventory/new"
-              className="btn-primary"
-              style={{ marginTop: "16px", display: "inline-flex" }}
-            >
-              <PlusCircle size={15} />
-              Add First Item
-            </Link>
+            {isOnline ? (
+              <Link
+                href="/admin/inventory/new"
+                className="btn-primary"
+                style={{ marginTop: "16px", display: "inline-flex" }}
+              >
+                <PlusCircle size={15} />
+                Add First Item
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="btn-secondary"
+                title="Connect to internet to add new items"
+                style={{
+                  marginTop: "16px",
+                  display: "inline-flex",
+                  background: "var(--color-bg-surface)",
+                  color: "var(--color-text-muted)",
+                  border: "1px solid var(--color-border)",
+                  opacity: 0.55,
+                  cursor: "not-allowed",
+                  boxShadow: "none",
+                }}
+              >
+                <PlusCircle size={15} />
+                Add First Item
+              </button>
+            )}
           </div>
         ) : (
           <div className="card" style={{ overflow: "hidden" }}>

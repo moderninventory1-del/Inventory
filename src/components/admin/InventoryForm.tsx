@@ -33,7 +33,7 @@ export default function InventoryForm({
   isRestoring = false,
 }: InventoryFormProps) {
   const router = useRouter();
-  const { bumpAdminActivityVersion } = useOfflineSync();
+  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [brands, setBrands] = useState(initialBrands);
   const [isAddingBrand, setIsAddingBrand] = useState(false);
@@ -201,12 +201,40 @@ export default function InventoryForm({
       if (result && !result.success) {
         toast.error(result.error);
         setIsSubmitting(false);
+      } else if (isEditing && item) {
+        const shouldRestore = Boolean(isRestoring || item.isDeleted);
+        const targetBrandId = (formData.get("brandId") as string) || item.brandId;
+        const brandObj = brands.find((b) => b.id === targetBrandId);
+        await applyLocalAdminEdit(item.id, {
+          modelNumber: (formData.get("modelNumber") as string) || item.modelNumber,
+          brandId: targetBrandId,
+          brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
+          category: (formData.get("category") as string) || item.category,
+          boxLocation: (formData.get("boxLocation") as string) || "",
+          description: (formData.get("description") as string) || "",
+          restore: shouldRestore,
+        });
+        bumpAdminActivityVersion();
       }
       // Success with redirect is handled by the server action
     } catch (err) {
       // NEXT_REDIRECT throws and is expected — don't show error
       const message = err instanceof Error ? err.message : "";
-      if (!message.includes("NEXT_REDIRECT")) {
+      if (message.includes("NEXT_REDIRECT")) {
+        if (isEditing && item) {
+          const shouldRestore = Boolean(isRestoring || item.isDeleted);
+          await applyLocalAdminEdit(item.id, {
+            modelNumber: item.modelNumber,
+            brandId: item.brandId,
+            brand: { id: item.brandId, name: item.brand.name },
+            category: item.category,
+            boxLocation: item.boxLocation,
+            description: item.description,
+            restore: shouldRestore,
+          }).catch(() => {});
+          bumpAdminActivityVersion();
+        }
+      } else {
         toast.error("Something went wrong. Please try again.");
         setIsSubmitting(false);
       }
@@ -261,6 +289,21 @@ export default function InventoryForm({
 
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
+      {!isEditing && !isOnline && (
+        <div
+          style={{
+            padding: "12px 16px",
+            borderRadius: "var(--radius-md)",
+            background: "rgba(245, 158, 11, 0.1)",
+            border: "1px solid rgba(245, 158, 11, 0.3)",
+            color: "#b45309",
+            fontSize: "13px",
+            fontWeight: 600,
+          }}
+        >
+          You are offline — adding new items is disabled until you reconnect to the internet.
+        </div>
+      )}
       <input type="hidden" name="restore" value={isDeletedOrRestoring ? "true" : "false"} />
       {/* Basic Info */}
       <section className="card" style={{ padding: "24px" }}>
@@ -548,9 +591,18 @@ export default function InventoryForm({
         <button
           type="submit"
           className="btn-primary form-submit-btn"
-          disabled={isSubmitting}
+          disabled={isSubmitting || (!isEditing && !isOnline)}
           style={
-            isDeletedOrRestoring
+            !isEditing && !isOnline
+              ? {
+                  background: "var(--color-bg-surface)",
+                  color: "var(--color-text-muted)",
+                  border: "1px solid var(--color-border)",
+                  boxShadow: "none",
+                  opacity: 0.6,
+                  cursor: "not-allowed",
+                }
+              : isDeletedOrRestoring
               ? {
                   background: "linear-gradient(135deg, #16a34a 0%, #15803d 100%)",
                   boxShadow: "0 2px 10px rgba(22, 163, 74, 0.3)",

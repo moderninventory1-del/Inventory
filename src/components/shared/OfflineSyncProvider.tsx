@@ -14,6 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import {
   getAdminItemCount,
   getAdminSyncMeta,
@@ -66,6 +67,7 @@ function getOnlineSnapshot(): boolean {
 export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { status: sessionStatus } = useSession();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   const isOnline = useSyncExternalStore(
@@ -191,14 +193,24 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     setAdminSyncVersion((v) => v + 1);
   }, [refreshLocalCounts]);
 
-  // Initial DB setup, read local stats, and kick off initial background sync if online
+  // Online auth guard for /admin* routes opened instantaneously from cache
+  useEffect(() => {
+    if (isAdminRoute && isOnline && sessionStatus === "unauthenticated") {
+      router.replace("/login");
+    }
+  }, [isAdminRoute, isOnline, sessionStatus, router]);
+
+  // Initial DB setup, read local stats immediately, and defer background sync until after first paint
   useEffect(() => {
     if (typeof window === "undefined") return;
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
     openOfflineDb()
       .then(() => refreshLocalCounts())
       .then(() => {
-        if (navigator.onLine) {
+        if (!navigator.onLine) return;
+        syncTimer = setTimeout(() => {
+          if (!navigator.onLine) return;
           void syncPublicNow();
           if (isAdminRoute) {
             void syncAdminNow();
@@ -213,9 +225,13 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
               } catch {}
             }
           }
-        }
+        }, 150);
       })
       .catch(() => {});
+
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+    };
   }, [isAdminRoute, refreshLocalCounts, router, syncAdminNow, syncPublicNow]);
 
   // Listen for online transitions and app resume (important for Safari & Android PWAs)

@@ -81,6 +81,7 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
           duration: 3500,
         });
         clearAllInventoryCaches();
+        bumpAdminActivityVersion();
         setIsDeleteModalOpen(false);
         router.push("/admin/inventory");
         router.refresh();

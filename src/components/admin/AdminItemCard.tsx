@@ -125,6 +125,7 @@ export default function AdminItemCard({
         setLocalDeleted(true);
         setIsDeleteModalOpen(false);
         clearAllInventoryCaches();
+        bumpAdminActivityVersion();
         onDelete?.(item.id);
       } else {
         toast.error(result.error);

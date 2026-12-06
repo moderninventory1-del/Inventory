@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { clearAdminOfflineDatabase } from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -22,6 +23,7 @@ const navItems = [
 
 export default function AdminSidebar() {
   const pathname = usePathname();
+  const { isOnline } = useOfflineSync();
 
   function isActive(href: string, exact: boolean) {
     return exact ? pathname === href : pathname.startsWith(href) && (exact || pathname !== "/admin");
@@ -77,6 +79,39 @@ export default function AdminSidebar() {
       <nav style={{ flex: 1, padding: "16px 12px", display: "flex", flexDirection: "column", gap: "4px" }}>
         {navItems.map(({ href, label, icon: Icon, exact }) => {
           const active = isActive(href, exact);
+          const isBlockedOffline = href === "/admin/inventory/new" && !isOnline;
+
+          if (isBlockedOffline) {
+            return (
+              <button
+                key={href}
+                type="button"
+                disabled
+                aria-disabled="true"
+                title="Connect to internet to add new items"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "9px 12px",
+                  borderRadius: "var(--radius-sm)",
+                  fontSize: "14px",
+                  fontWeight: 500,
+                  color: "var(--color-text-muted)",
+                  background: "transparent",
+                  border: "1px solid transparent",
+                  opacity: 0.45,
+                  cursor: "not-allowed",
+                  width: "100%",
+                  textAlign: "left",
+                }}
+              >
+                <Icon size={16} strokeWidth={1.8} />
+                {label}
+              </button>
+            );
+          }
+
           return (
             <Link
               key={href}
