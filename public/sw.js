@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v8";
+const CACHE_VERSION = "modern-electronics-v9";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -17,7 +17,7 @@ const VALID_CACHES = new Set([
   DATA_CACHE,
 ]);
 
-const MAX_CACHED_IMAGES = 150;
+const MAX_CACHED_IMAGES = 500;
 const MAX_OPENED_IMAGES = 40; // Up to 10 items x (front/back x detail/full)
 const MAX_OPENED_PAGES_PER_SCOPE = 10;
 const NETWORK_TIMEOUT_MS = 3500;

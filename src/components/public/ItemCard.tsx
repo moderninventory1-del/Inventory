@@ -8,37 +8,53 @@ import Link from "next/link";
 import { Tv2 } from "lucide-react";
 import type { PublicInventoryItem } from "@/types";
 import { formatDate, getOptimizedImageUrl } from "@/lib/utils";
-import { getOfflinePhotoObjectUrls } from "@/lib/offline-db";
+import {
+  getOfflinePhotoObjectUrls,
+  getOfflineThumbnailObjectUrl,
+  saveItemThumbnail,
+} from "@/lib/offline-db";
 
 interface ItemCardProps {
   item: PublicInventoryItem;
   priority?: boolean;
   isOffline?: boolean;
-  hasOfflinePhoto?: boolean;
+  hasOfflineThumb?: boolean;
 }
 
 export default function ItemCard({
   item,
   priority = false,
   isOffline = false,
-  hasOfflinePhoto = false,
+  hasOfflineThumb = false,
 }: ItemCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!imgError && !(isOffline && hasOfflinePhoto)) return;
+    if (!imgError && !(isOffline && hasOfflineThumb)) return;
     let active = true;
     let cleanup = () => {};
 
-    getOfflinePhotoObjectUrls(item.id).then((res) => {
+    getOfflineThumbnailObjectUrl(item.id).then(async (thumbRes) => {
       if (!active) {
-        res.revokeAll();
+        thumbRes.revoke();
         return;
       }
-      cleanup = res.revokeAll;
-      const fallback = res.frontDetailUrl || res.frontFullUrl || null;
+      if (thumbRes.url) {
+        cleanup = thumbRes.revoke;
+        setOfflineThumbUrl(thumbRes.url);
+        setImgError(false);
+        return;
+      }
+
+      const photoRes = await getOfflinePhotoObjectUrls(item.id);
+      if (!active) {
+        photoRes.revokeAll();
+        return;
+      }
+      cleanup = photoRes.revokeAll;
+      const fallback = photoRes.frontDetailUrl || photoRes.frontFullUrl || null;
       if (fallback) {
         setOfflineThumbUrl(fallback);
         setImgError(false);
@@ -49,12 +65,14 @@ export default function ItemCard({
       active = false;
       cleanup();
     };
-  }, [imgError, isOffline, hasOfflinePhoto, item.id]);
+  }, [imgError, isOffline, hasOfflineThumb, item.id]);
 
-  const skipImageOffline = isOffline && !hasOfflinePhoto;
-  const imageSrc =
-    offlineThumbUrl ||
-    getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" });
+  const skipImageOffline = isOffline && !hasOfflineThumb;
+  const networkThumbUrl = getOptimizedImageUrl(item.frontImage, {
+    width: 500,
+    quality: "auto:good",
+  });
+  const imageSrc = offlineThumbUrl || networkThumbUrl;
 
   const href = isOffline ? `/item-view?id=${encodeURIComponent(item.id)}` : `/item/${item.id}`;
 
@@ -127,7 +145,12 @@ export default function ItemCard({
               loading={priority ? "eager" : "lazy"}
               priority={priority}
               unoptimized
-              onLoad={() => setImgLoaded(true)}
+              onLoad={() => {
+                setImgLoaded(true);
+                if (!isOffline && networkThumbUrl) {
+                  void saveItemThumbnail(item.id, networkThumbUrl);
+                }
+              }}
               onError={() => {
                 setImgError(true);
                 setImgLoaded(true);

@@ -14,6 +14,7 @@ import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllPublicItems,
   getSavedPublicPhotoIds,
+  getSavedThumbnailIds,
   seedPublicItemsIfEmpty,
   type BrandRecord,
 } from "@/lib/offline-db";
@@ -76,6 +77,7 @@ export default function InventoryGrid({
   const router = useRouter();
   const { isOnline, publicSyncVersion, syncPublicNow } = useOfflineSync();
   const [savedPhotoIds, setSavedPhotoIds] = useState<Set<string>>(() => new Set());
+  const [savedThumbIds, setSavedThumbIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     if (isOnline) {
@@ -85,9 +87,13 @@ export default function InventoryGrid({
 
   useEffect(() => {
     let active = true;
-    getSavedPublicPhotoIds().then((ids) => {
-      if (active) setSavedPhotoIds(ids);
-    });
+    Promise.all([getSavedPublicPhotoIds(), getSavedThumbnailIds()]).then(
+      ([photoIds, thumbIds]) => {
+        if (!active) return;
+        setSavedPhotoIds(photoIds);
+        setSavedThumbIds(thumbIds);
+      }
+    );
     return () => {
       active = false;
     };
@@ -643,7 +649,7 @@ export default function InventoryGrid({
               item={item}
               priority={i < 4}
               isOffline={!isOnline}
-              hasOfflinePhoto={savedPhotoIds.has(item.id)}
+              hasOfflineThumb={savedThumbIds.has(item.id) || savedPhotoIds.has(item.id)}
             />
           </div>
         ))}

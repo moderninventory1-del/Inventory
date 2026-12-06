@@ -6,7 +6,7 @@ import type { InventoryItem, PublicInventoryItem } from "@/types";
 import { getOptimizedImageUrl } from "@/lib/utils";
 
 const DB_NAME = "ModernElectronicsOfflineDB";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 export const MAX_OPENED_ITEMS = 10;
 
 export interface BrandRecord {
@@ -51,6 +51,14 @@ export interface StoredPhotoRecord {
   variant: "front_detail" | "front_full" | "back_detail" | "back_full";
   url: string;
   // ArrayBuffer + mimeType avoids iOS Safari IndexedDB Blob serialization bugs
+  buffer: ArrayBuffer;
+  mimeType: string;
+  savedAt: number;
+}
+
+export interface StoredThumbnailRecord {
+  itemId: string;
+  url: string;
   buffer: ArrayBuffer;
   mimeType: string;
   savedAt: number;
@@ -117,6 +125,10 @@ export function openOfflineDb(): Promise<IDBDatabase> {
         if (!db.objectStoreNames.contains("itemPhotos")) {
           const photoStore = db.createObjectStore("itemPhotos", { keyPath: "key" });
           photoStore.createIndex("itemId", "itemId", { unique: false });
+        }
+
+        if (!db.objectStoreNames.contains("itemThumbnails")) {
+          db.createObjectStore("itemThumbnails", { keyPath: "itemId" });
         }
       };
 
@@ -249,12 +261,14 @@ export async function applyPublicDelta(
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
   const db = await openOfflineDb();
-  const tx = db.transaction(["publicItems", "meta"], "readwrite");
+  const tx = db.transaction(["publicItems", "meta", "itemThumbnails"], "readwrite");
   const itemStore = tx.objectStore("publicItems");
   const metaStore = tx.objectStore("meta");
+  const thumbStore = tx.objectStore("itemThumbnails");
 
   for (const id of deletedIds) {
     itemStore.delete(id);
+    thumbStore.delete(id);
   }
   for (const item of upsertedItems) {
     itemStore.put(item);
@@ -855,4 +869,118 @@ export async function ensureInitialTop10Cached(
       await Promise.all(batch.map((item) => recordOpenedItem("public", item)));
     }
   } catch {}
+}
+
+// ─── Unlimited Accessed Card Thumbnails (Never Pruned by 10-Item Limit) ─────
+
+const inFlightThumbSaves = new Set<string>();
+
+/**
+ * Persists an accessed product card thumbnail (w=500) into IndexedDB `itemThumbnails`.
+ * Deduplicated and uses cache: "force-cache" so it reads from browser/SW cache with 0 extra network cost.
+ */
+export async function saveItemThumbnail(
+  itemId: string,
+  thumbUrl: string
+): Promise<void> {
+  if (
+    !isIndexedDBAvailable() ||
+    !itemId ||
+    !thumbUrl ||
+    (typeof navigator !== "undefined" && !navigator.onLine) ||
+    inFlightThumbSaves.has(itemId)
+  ) {
+    return;
+  }
+
+  inFlightThumbSaves.add(itemId);
+  try {
+    const db = await openOfflineDb();
+    const readTx = db.transaction("itemThumbnails", "readonly");
+    const existing = (await idbRequest(
+      readTx.objectStore("itemThumbnails").get(itemId)
+    )) as StoredThumbnailRecord | undefined;
+
+    if (existing && existing.url === thumbUrl && existing.buffer?.byteLength > 0) {
+      return;
+    }
+
+    const fetched = await fetchImageAsArrayBuffer(thumbUrl);
+    if (!fetched) return;
+
+    const db2 = await openOfflineDb();
+    const writeTx = db2.transaction("itemThumbnails", "readwrite");
+    writeTx.objectStore("itemThumbnails").put({
+      itemId,
+      url: thumbUrl,
+      buffer: fetched.buffer,
+      mimeType: fetched.mimeType,
+      savedAt: Date.now(),
+    } satisfies StoredThumbnailRecord);
+    await txDone(writeTx);
+  } catch {
+    // Ignore transient errors
+  } finally {
+    inFlightThumbSaves.delete(itemId);
+  }
+}
+
+/**
+ * Fast key-only lookup returning all item IDs that have a stored thumbnail in IndexedDB.
+ */
+export async function getSavedThumbnailIds(): Promise<Set<string>> {
+  const result = new Set<string>();
+  if (!isIndexedDBAvailable()) return result;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("itemThumbnails", "readonly");
+    const keys = await idbRequest(tx.objectStore("itemThumbnails").getAllKeys());
+    if (Array.isArray(keys)) {
+      for (const k of keys) {
+        if (typeof k === "string") result.add(k);
+      }
+    }
+  } catch {}
+  return result;
+}
+
+/**
+ * Returns a temporary Object URL for an item's stored card thumbnail in IndexedDB.
+ */
+export async function getOfflineThumbnailObjectUrl(itemId: string): Promise<{
+  url: string | null;
+  revoke: () => void;
+}> {
+  let createdUrl: string | null = null;
+  const revoke = () => {
+    if (createdUrl) {
+      try {
+        URL.revokeObjectURL(createdUrl);
+      } catch {}
+      createdUrl = null;
+    }
+  };
+
+  if (!isIndexedDBAvailable() || !itemId || typeof URL === "undefined") {
+    return { url: null, revoke };
+  }
+
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("itemThumbnails", "readonly");
+    const rec = (await idbRequest(
+      tx.objectStore("itemThumbnails").get(itemId)
+    )) as StoredThumbnailRecord | undefined;
+
+    if (!rec?.buffer || rec.buffer.byteLength === 0) {
+      return { url: null, revoke };
+    }
+
+    const blob = new Blob([rec.buffer], { type: rec.mimeType || "image/jpeg" });
+    createdUrl = URL.createObjectURL(blob);
+    return { url: createdUrl, revoke };
+  } catch {
+    revoke();
+    return { url: null, revoke };
+  }
 }

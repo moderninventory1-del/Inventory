@@ -8,6 +8,7 @@ import { X, HardDrive, ChevronRight, Tv2, MapPin } from "lucide-react";
 import type { InventoryItem, PublicInventoryItem } from "@/types";
 import {
   getOfflinePhotoObjectUrls,
+  getOfflineThumbnailObjectUrl,
   getOpenedItems,
   type OpenedItemRecord,
 } from "@/lib/offline-db";
@@ -85,6 +86,11 @@ function RecentOfflineThumb({
         const localUrl = res.frontDetailUrl || res.frontFullUrl;
         if (localUrl) {
           setSrc(localUrl);
+          return;
+        }
+        const thumbRes = await getOfflineThumbnailObjectUrl(itemId);
+        if (thumbRes.url) {
+          setSrc(thumbRes.url);
         } else {
           setFailed(true);
         }
