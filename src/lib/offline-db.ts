@@ -355,6 +355,32 @@ export async function seedPublicItemsIfEmpty(
   }
 }
 
+export async function mergeFreshPublicItems(
+  items: PublicInventoryItem[],
+  brands: BrandRecord[],
+  categories: string[]
+): Promise<void> {
+  if (!isIndexedDBAvailable() || items.length === 0) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["publicItems", "meta"], "readwrite");
+    const itemStore = tx.objectStore("publicItems");
+    for (const item of items) {
+      itemStore.put(item);
+    }
+    const metaStore = tx.objectStore("meta");
+    const existingMeta = (await idbRequest(metaStore.get("publicSync"))) as PublicSyncMeta | undefined;
+    metaStore.put({
+      key: "publicSync",
+      brands: brands.length > 0 ? brands : existingMeta?.brands || [],
+      categories: categories.length > 0 ? categories : existingMeta?.categories || [],
+      lastSyncedAt: existingMeta?.lastSyncedAt || "",
+      totalActive: existingMeta?.totalActive || items.length,
+    } satisfies PublicSyncMeta);
+    await txDone(tx);
+  } catch {}
+}
+
 // ─── Admin Inventory Store Helpers ───────────────────────────────────────────
 
 export async function getAllAdminItems(): Promise<InventoryItem[]> {
@@ -494,6 +520,44 @@ export async function seedAdminItemsIfEmpty(
   } catch {
     return false;
   }
+}
+
+export async function mergeFreshAdminItems(
+  items: InventoryItem[],
+  brands: BrandRecord[],
+  categories: CategoryRecord[]
+): Promise<void> {
+  if (!isIndexedDBAvailable() || items.length === 0) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "meta", "offlineActivities"], "readwrite");
+    const activities = (await idbRequest(
+      tx.objectStore("offlineActivities").getAll()
+    )) as OfflineActivityRecord[];
+    const pendingItemIds = new Set(
+      activities
+        .filter((a) => a.status === "pending" || a.status === "syncing")
+        .map((a) => a.itemId)
+    );
+
+    const itemStore = tx.objectStore("adminItems");
+    for (const item of items) {
+      if (!pendingItemIds.has(item.id)) {
+        itemStore.put(item);
+      }
+    }
+
+    const metaStore = tx.objectStore("meta");
+    const existingMeta = (await idbRequest(metaStore.get("adminSync"))) as AdminSyncMeta | undefined;
+    metaStore.put({
+      key: "adminSync",
+      brands: brands.length > 0 ? brands : existingMeta?.brands || [],
+      categories: categories.length > 0 ? categories : existingMeta?.categories || [],
+      lastSyncedAt: existingMeta?.lastSyncedAt || "",
+      totalCount: existingMeta?.totalCount || items.length,
+    } satisfies AdminSyncMeta);
+    await txDone(tx);
+  } catch {}
 }
 
 export async function markAdminItemDeletedLocally(id: string): Promise<void> {

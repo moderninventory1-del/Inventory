@@ -97,6 +97,16 @@ export default function InventoryForm({
     e.preventDefault();
     setIsSubmitting(true);
 
+    let submittedEdit: {
+      modelNumber: string;
+      brandId: string;
+      brand: { id: string; name: string };
+      category: string;
+      boxLocation: string | null;
+      description: string | null;
+      restore: boolean;
+    } | null = null;
+
     try {
       // Clear scroll cache so newly created or edited items immediately reflect without stale cache
       clearAllInventoryCaches();
@@ -173,7 +183,7 @@ export default function InventoryForm({
         return;
       }
 
-      const submittedEdit =
+      submittedEdit =
         isEditing && item
           ? (() => {
               const targetBrandId = (formData.get("brandId") as string) || item.brandId;
@@ -230,26 +240,13 @@ export default function InventoryForm({
       const message = err instanceof Error ? err.message : "";
       if (message.includes("NEXT_REDIRECT")) {
         clearAllInventoryCaches();
-        if (isEditing && item) {
-          const formEl = typeof document !== "undefined" ? (document.querySelector("form") as HTMLFormElement | null) : null;
-          const fd = formEl ? new FormData(formEl) : null;
-          const targetBrandId = (fd?.get("brandId") as string) || item.brandId;
-          const brandObj = brands.find((b) => b.id === targetBrandId);
-          await applyLocalAdminEdit(item.id, {
-            modelNumber: String(fd?.get("modelNumber") ?? "").trim() || item.modelNumber,
-            brandId: targetBrandId,
-            brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
-            category: String(fd?.get("category") ?? "").trim().toUpperCase() || item.category,
-            boxLocation: String(fd?.get("boxLocation") ?? "").trim() || null,
-            description: String(fd?.get("description") ?? "").trim() || null,
-            restore: Boolean(isRestoring || item.isDeleted),
-          }).catch(() => {});
+        if (isEditing && item && submittedEdit) {
+          await applyLocalAdminEdit(item.id, submittedEdit).catch(() => {});
           bumpAdminActivityVersion();
-        } else {
-          void syncAdminNow(false);
-          void syncPublicNow(false);
-          bumpAdminSyncVersion();
         }
+        void syncAdminNow(false);
+        void syncPublicNow(false);
+        bumpAdminSyncVersion();
       } else {
         toast.error("Something went wrong. Please try again.");
         setIsSubmitting(false);

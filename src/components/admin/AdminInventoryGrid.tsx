@@ -12,6 +12,7 @@ import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllAdminItems,
+  mergeFreshAdminItems,
   seedAdminItemsIfEmpty,
   type BrandRecord,
   type CategoryRecord,
@@ -186,7 +187,11 @@ export default function AdminInventoryGrid({
 
     async function hydrateAdminOfflineDb() {
       if (initialData.items.length > 0) {
-        await seedAdminItemsIfEmpty(initialData.items, brands, categories);
+        if (typeof navigator !== "undefined" && navigator.onLine) {
+          await mergeFreshAdminItems(initialData.items, brands, categories);
+        } else {
+          await seedAdminItemsIfEmpty(initialData.items, brands, categories);
+        }
       }
 
       const dbItems = await getAllAdminItems();

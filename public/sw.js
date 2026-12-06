@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v14";
+const CACHE_VERSION = "modern-electronics-v15";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -21,6 +21,7 @@ const MAX_CACHED_IMAGES = 1000;
 const MAX_OPENED_IMAGES = 40; // Up to 10 items x (front/back x detail/full)
 const MAX_OPENED_PAGES_PER_SCOPE = 10;
 const NETWORK_TIMEOUT_MS = 3500;
+const RSC_NETWORK_TIMEOUT_MS = 8000;
 
 const PRECACHE_ASSETS = [
   "/",
@@ -376,7 +377,7 @@ self.addEventListener("fetch", (event) => {
     url.pathname.startsWith("/api/admin/boxes")
   ) {
     event.respondWith(
-      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+      fetchWithTimeout(request, RSC_NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {
           if (networkResponse && networkResponse.ok) {
             const clone = networkResponse.clone();
@@ -402,7 +403,7 @@ self.addEventListener("fetch", (event) => {
     const rscKey = `${url.origin}${url.pathname}?__rsc=1`;
 
     event.respondWith(
-      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+      fetchWithTimeout(request, RSC_NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {
           if (
             networkResponse &&
@@ -497,7 +498,7 @@ self.addEventListener("fetch", (event) => {
     }
 
     event.respondWith(
-      fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+      fetchWithTimeout(request, RSC_NETWORK_TIMEOUT_MS)
         .then((networkResponse) => {
           if (
             networkResponse &&

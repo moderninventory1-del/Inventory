@@ -13,6 +13,7 @@ import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllPublicItems,
+  mergeFreshPublicItems,
   seedPublicItemsIfEmpty,
   type BrandRecord,
 } from "@/lib/offline-db";
@@ -174,7 +175,11 @@ export default function InventoryGrid({
 
     async function hydrateFromOfflineDb() {
       if (initialData.items.length > 0) {
-        await seedPublicItemsIfEmpty(initialData.items, brands, categories);
+        if (typeof navigator !== "undefined" && navigator.onLine) {
+          await mergeFreshPublicItems(initialData.items, brands, categories);
+        } else {
+          await seedPublicItemsIfEmpty(initialData.items, brands, categories);
+        }
       }
 
       const dbItems = await getAllPublicItems();

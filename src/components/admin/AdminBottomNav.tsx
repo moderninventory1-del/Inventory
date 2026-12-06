@@ -145,7 +145,7 @@ export default function AdminBottomNav() {
           <span
             style={{
               fontSize: "11px",
-              fontWeight: isInventoryActive() ? 700 : 500,
+              fontWeight: isInventoryActive() ? 600 : 500,
               letterSpacing: "-0.01em",
             }}
           >
