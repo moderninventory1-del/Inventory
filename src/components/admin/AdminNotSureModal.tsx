@@ -29,6 +29,12 @@ import {
 import { resolveNotSureItem } from "@/app/actions/inventory";
 import { formatDateTime, getOptimizedImageUrl } from "@/lib/utils";
 import toast from "react-hot-toast";
+import {
+  applyLocalAdminNotSureResolve,
+  enqueueOfflineActivity,
+  getAllAdminItems,
+} from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface NotSureItem {
   id: string;
@@ -48,6 +54,7 @@ interface NotSureItem {
 
 export default function AdminNotSureModal() {
   const router = useRouter();
+  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
   const [items, setItems] = useState<NotSureItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -72,6 +79,40 @@ export default function AdminNotSureModal() {
   const cardTouchEndYRef = useRef<number | null>(null);
 
   const fetchNotSureItems = useCallback(async () => {
+    const loadFromOffline = async () => {
+      const all = await getAllAdminItems();
+      const pendingItems: NotSureItem[] = all
+        .filter((i) => i.isNotSure && !i.isDeleted)
+        .sort(
+          (a, b) =>
+            new Date(b.notSureAt || b.updatedAt).getTime() -
+            new Date(a.notSureAt || a.updatedAt).getTime()
+        )
+        .map((i) => ({
+          id: i.id,
+          modelNumber: i.modelNumber,
+          category: i.category,
+          boxLocation: i.boxLocation,
+          description: i.description,
+          frontImage: i.frontImage,
+          notSureAt: i.notSureAt ? String(i.notSureAt) : null,
+          notSureRemarks: i.notSureRemarks ?? null,
+          createdAt: String(i.createdAt),
+          brand: i.brand,
+        }));
+      setItems(pendingItems);
+      setCurrentIndex(0);
+      setSliderMode(null);
+      if (pendingItems.length > 0) {
+        setIsOpen(true);
+      }
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      await loadFromOffline();
+      return;
+    }
+
     try {
       const res = await fetch("/api/admin/not-sure", { cache: "no-store" });
       if (res.ok) {
@@ -84,9 +125,11 @@ export default function AdminNotSureModal() {
         if (pendingItems.length > 0) {
           setIsOpen(true);
         }
+      } else {
+        await loadFromOffline();
       }
-    } catch (err) {
-      console.error("Failed to check not sure items:", err);
+    } catch {
+      await loadFromOffline();
     }
   }, []);
 
@@ -124,7 +167,11 @@ export default function AdminNotSureModal() {
 
   const handleOpenItemPage = (itemId: string) => {
     setIsOpen(false);
-    router.push(`/admin/inventory/${itemId}`);
+    router.push(
+      isOnline
+        ? `/admin/inventory/${itemId}`
+        : `/admin/item-view?id=${encodeURIComponent(itemId)}`
+    );
   };
 
   // ─── Measure Slider Track Width when Slider Opens ────────────────────────
@@ -212,6 +259,42 @@ export default function AdminNotSureModal() {
 
     try {
       const resolution = sliderMode === "keep" ? "not_sold" : "sold";
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        await applyLocalAdminNotSureResolve(currentItem.id, resolution);
+        await enqueueOfflineActivity({
+          itemId: currentItem.id,
+          modelNumber: currentItem.modelNumber,
+          brandName: currentItem.brand.name,
+          category: currentItem.category,
+          boxLocation: currentItem.boxLocation,
+          action:
+            resolution === "sold"
+              ? "not_sure_resolve_sold"
+              : "not_sure_resolve_keep",
+          summary:
+            resolution === "sold"
+              ? "Marked Sold Out (offline — queued to sync)"
+              : "Kept in Stock / Cleared Not Sure (offline — queued to sync)",
+          payload: { resolution },
+        });
+        bumpAdminActivityVersion();
+        toast.success(
+          sliderMode === "keep"
+            ? `Kept ${currentItem.modelNumber} in stock (saved offline)`
+            : `Marked ${currentItem.modelNumber} Sold Out (saved offline)`
+        );
+        setItems((prev) => {
+          const updated = prev.filter((i) => i.id !== currentItem.id);
+          if (updated.length === 0) setIsOpen(false);
+          else setCurrentIndex((curr) => Math.min(curr, updated.length - 1));
+          return updated;
+        });
+        setSliderMode(null);
+        setDragX(0);
+        return;
+      }
+
       const res = await resolveNotSureItem(currentItem.id, resolution);
 
       if (res.success) {
@@ -242,7 +325,7 @@ export default function AdminNotSureModal() {
     } finally {
       setIsSubmitting(false);
     }
-  }, [sliderMode, isSubmitting, items, currentIndex, maxDrag]);
+  }, [sliderMode, isSubmitting, items, currentIndex, maxDrag, bumpAdminActivityVersion]);
 
   // ─── Slider Touch & Mouse Handlers ───────────────────────────────────────
   const handleSliderTouchStart = (e: React.TouchEvent) => {

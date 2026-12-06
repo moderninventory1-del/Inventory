@@ -6,8 +6,9 @@ import type { InventoryItem, PublicInventoryItem } from "@/types";
 import { getOptimizedImageUrl } from "@/lib/utils";
 
 const DB_NAME = "ModernElectronicsOfflineDB";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 export const MAX_OPENED_ITEMS = 10;
+export const MAX_OFFLINE_ACTIVITIES = 50;
 
 export interface BrandRecord {
   id: string;
@@ -62,6 +63,33 @@ export interface StoredThumbnailRecord {
   buffer: ArrayBuffer;
   mimeType: string;
   savedAt: number;
+}
+
+export type OfflineActivityAction =
+  | "delete"
+  | "restore"
+  | "edit"
+  | "not_sure_mark"
+  | "not_sure_clear"
+  | "not_sure_resolve_sold"
+  | "not_sure_resolve_keep";
+
+export type OfflineActivityStatus = "pending" | "syncing" | "synced" | "failed";
+
+export interface OfflineActivityRecord {
+  id: string;
+  itemId: string;
+  modelNumber: string;
+  brandName: string;
+  category: string;
+  boxLocation?: string | null;
+  action: OfflineActivityAction;
+  summary: string;
+  status: OfflineActivityStatus;
+  errorMessage?: string | null;
+  createdAt: number;
+  syncedAt?: number | null;
+  payload: Record<string, unknown>;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -129,6 +157,12 @@ export function openOfflineDb(): Promise<IDBDatabase> {
 
         if (!db.objectStoreNames.contains("itemThumbnails")) {
           db.createObjectStore("itemThumbnails", { keyPath: "itemId" });
+        }
+
+        if (!db.objectStoreNames.contains("offlineActivities")) {
+          const actStore = db.createObjectStore("offlineActivities", { keyPath: "id" });
+          actStore.createIndex("createdAt", "createdAt", { unique: false });
+          actStore.createIndex("status", "status", { unique: false });
         }
       };
 
@@ -1031,4 +1065,277 @@ export async function getOfflineThumbnailObjectUrl(itemId: string): Promise<{
     revoke();
     return { url: null, revoke };
   }
+}
+
+// ─── Admin Offline Activities & Outbox Queue (Latest 50) ─────────────────────
+
+export async function enqueueOfflineActivity(
+  entry: Omit<OfflineActivityRecord, "id" | "status" | "createdAt" | "syncedAt">
+): Promise<OfflineActivityRecord | null> {
+  if (!isIndexedDBAvailable()) return null;
+  try {
+    const db = await openOfflineDb();
+    const record: OfflineActivityRecord = {
+      ...entry,
+      id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      status: "pending",
+      createdAt: Date.now(),
+      syncedAt: null,
+    };
+
+    const tx = db.transaction("offlineActivities", "readwrite");
+    const store = tx.objectStore("offlineActivities");
+    store.put(record);
+
+    // Prune oldest synced entries beyond MAX_OFFLINE_ACTIVITIES (50), preserving pending/syncing
+    const all = (await idbRequest(store.getAll())) as OfflineActivityRecord[];
+    if (all.length > MAX_OFFLINE_ACTIVITIES) {
+      const sorted = [...all].sort((a, b) => b.createdAt - a.createdAt);
+      const excess = sorted.slice(MAX_OFFLINE_ACTIVITIES);
+      for (const old of excess) {
+        if (old.status === "synced") {
+          store.delete(old.id);
+        }
+      }
+    }
+
+    await txDone(tx);
+    return record;
+  } catch {
+    return null;
+  }
+}
+
+export async function getOfflineActivities(
+  limit = MAX_OFFLINE_ACTIVITIES
+): Promise<OfflineActivityRecord[]> {
+  if (!isIndexedDBAvailable()) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("offlineActivities", "readonly");
+    const all = (await idbRequest(
+      tx.objectStore("offlineActivities").getAll()
+    )) as OfflineActivityRecord[];
+    return all.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export async function getPendingOfflineActivities(): Promise<OfflineActivityRecord[]> {
+  if (!isIndexedDBAvailable()) return [];
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("offlineActivities", "readonly");
+    const all = (await idbRequest(
+      tx.objectStore("offlineActivities").getAll()
+    )) as OfflineActivityRecord[];
+    return all
+      .filter((a) => a.status === "pending" || a.status === "syncing")
+      .sort((a, b) => a.createdAt - b.createdAt);
+  } catch {
+    return [];
+  }
+}
+
+export async function updateOfflineActivityStatus(
+  id: string,
+  status: OfflineActivityStatus,
+  extra?: { errorMessage?: string | null; syncedAt?: number | null }
+): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("offlineActivities", "readwrite");
+    const store = tx.objectStore("offlineActivities");
+    const existing = (await idbRequest(store.get(id))) as OfflineActivityRecord | undefined;
+    if (existing) {
+      store.put({
+        ...existing,
+        status,
+        ...(extra?.errorMessage !== undefined ? { errorMessage: extra.errorMessage } : {}),
+        ...(extra?.syncedAt !== undefined ? { syncedAt: extra.syncedAt } : {}),
+      });
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function retryOfflineActivity(id: string): Promise<void> {
+  await updateOfflineActivityStatus(id, "pending", { errorMessage: null });
+}
+
+export async function upsertAdminItemLocally(item: InventoryItem): Promise<void> {
+  if (!isIndexedDBAvailable() || !item?.id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "publicItems"], "readwrite");
+    tx.objectStore("adminItems").put(item);
+    if (item.isDeleted) {
+      tx.objectStore("publicItems").delete(item.id);
+    } else {
+      tx.objectStore("publicItems").put({
+        id: item.id,
+        modelNumber: item.modelNumber,
+        brandId: item.brandId,
+        brand: item.brand,
+        category: item.category,
+        description: item.description,
+        frontImage: item.frontImage,
+        backImage: item.backImage,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+      } satisfies PublicInventoryItem);
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function applyLocalAdminRestore(id: string): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("adminItems", "readwrite");
+    const store = tx.objectStore("adminItems");
+    const existing = (await idbRequest(store.get(id))) as InventoryItem | undefined;
+    if (existing) {
+      store.put({
+        ...existing,
+        isDeleted: false,
+        deletedAt: null,
+        updatedAt: new Date(),
+      });
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function applyLocalAdminNotSure(
+  id: string,
+  isNotSure: boolean,
+  remarks?: string | null
+): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction("adminItems", "readwrite");
+    const store = tx.objectStore("adminItems");
+    const existing = (await idbRequest(store.get(id))) as InventoryItem | undefined;
+    if (existing) {
+      store.put({
+        ...existing,
+        isNotSure,
+        notSureAt: isNotSure ? new Date() : null,
+        notSureRemarks: isNotSure ? remarks?.trim() || null : null,
+        updatedAt: new Date(),
+      });
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function applyLocalAdminNotSureResolve(
+  id: string,
+  resolution: "sold" | "not_sold"
+): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "publicItems"], "readwrite");
+    const adminStore = tx.objectStore("adminItems");
+    const publicStore = tx.objectStore("publicItems");
+    const existing = (await idbRequest(adminStore.get(id))) as InventoryItem | undefined;
+    if (existing) {
+      adminStore.put({
+        ...existing,
+        ...(resolution === "sold" ? { isDeleted: true, deletedAt: new Date() } : {}),
+        isNotSure: false,
+        notSureAt: null,
+        notSureRemarks: null,
+        updatedAt: new Date(),
+      });
+    }
+    if (resolution === "sold") {
+      publicStore.delete(id);
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function applyLocalAdminEdit(
+  id: string,
+  updates: {
+    modelNumber: string;
+    brandId: string;
+    brand: { id: string; name: string };
+    category: string;
+    boxLocation: string | null;
+    description: string | null;
+    restore?: boolean;
+  }
+): Promise<void> {
+  if (!isIndexedDBAvailable() || !id) return;
+  try {
+    const db = await openOfflineDb();
+    const tx = db.transaction(["adminItems", "publicItems"], "readwrite");
+    const adminStore = tx.objectStore("adminItems");
+    const existing = (await idbRequest(adminStore.get(id))) as InventoryItem | undefined;
+    if (existing) {
+      const nextItem: InventoryItem = {
+        ...existing,
+        modelNumber: updates.modelNumber,
+        brandId: updates.brandId,
+        brand: updates.brand,
+        category: updates.category,
+        boxLocation: updates.boxLocation,
+        description: updates.description,
+        ...(updates.restore ? { isDeleted: false, deletedAt: null } : {}),
+        updatedAt: new Date(),
+      };
+      adminStore.put(nextItem);
+      if (!nextItem.isDeleted) {
+        tx.objectStore("publicItems").put({
+          id: nextItem.id,
+          modelNumber: nextItem.modelNumber,
+          brandId: nextItem.brandId,
+          brand: nextItem.brand,
+          category: nextItem.category,
+          description: nextItem.description,
+          frontImage: nextItem.frontImage,
+          backImage: nextItem.backImage,
+          createdAt: nextItem.createdAt,
+          updatedAt: nextItem.updatedAt,
+        } satisfies PublicInventoryItem);
+      }
+    }
+    await txDone(tx);
+  } catch {}
+}
+
+export async function ensureInitialTop10AdminCached(
+  items: InventoryItem[]
+): Promise<void> {
+  if (
+    !isIndexedDBAvailable() ||
+    (typeof navigator !== "undefined" && !navigator.onLine) ||
+    items.length === 0
+  ) {
+    return;
+  }
+  try {
+    const existing = await getOpenedItems("admin");
+    if (existing.length >= MAX_OPENED_ITEMS) return;
+
+    const existingIds = new Set(existing.map((r) => r.id));
+    const needed = MAX_OPENED_ITEMS - existing.length;
+    const candidates = items
+      .filter((item) => !item.isDeleted && !existingIds.has(item.id))
+      .slice(0, needed);
+
+    for (let i = 0; i < candidates.length; i += 2) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      const batch = candidates.slice(i, i + 2);
+      await Promise.all(batch.map((item) => recordOpenedItem("admin", item)));
+    }
+  } catch {}
 }

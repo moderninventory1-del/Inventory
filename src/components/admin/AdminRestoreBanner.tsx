@@ -6,6 +6,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { RotateCcw, AlertTriangle } from "lucide-react";
 import SlideToRestoreModal from "@/components/admin/SlideToRestoreModal";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface AdminRestoreBannerProps {
   id: string;
@@ -25,6 +26,7 @@ export default function AdminRestoreBanner({
   frontImage,
 }: AdminRestoreBannerProps) {
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
+  const { isOnline } = useOfflineSync();
 
   return (
     <>
@@ -99,7 +101,11 @@ export default function AdminRestoreBanner({
       </div>
 
         <Link
-          href={`/admin/inventory/${id}/edit?restore=true`}
+          href={
+            isOnline
+              ? `/admin/inventory/${id}/edit?restore=true`
+              : `/admin/item-edit?id=${encodeURIComponent(id)}&restore=true`
+          }
           className="btn-primary"
           style={{
             background: "linear-gradient(135deg, #16a34a 0%, #15803d 100%)",

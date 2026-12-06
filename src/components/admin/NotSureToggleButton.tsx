@@ -8,6 +8,8 @@ import { toggleNotSureStatus } from "@/app/actions/inventory";
 import { formatDateTime } from "@/lib/utils";
 import SlideToNotSureModal from "./SlideToNotSureModal";
 import toast from "react-hot-toast";
+import { applyLocalAdminNotSure, enqueueOfflineActivity } from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface NotSureToggleButtonProps {
   id: string;
@@ -28,6 +30,7 @@ export default function NotSureToggleButton({
   brand,
   boxLocation,
 }: NotSureToggleButtonProps) {
+  const { bumpAdminActivityVersion } = useOfflineSync();
   const [isNotSure, setIsNotSure] = useState(isNotSureInitially);
   const [currentRemarks, setCurrentRemarks] = useState(initialRemarks || "");
   const [notSureAt, setNotSureAt] = useState<Date | string | null>(initialNotSureAt || null);
@@ -37,8 +40,27 @@ export default function NotSureToggleButton({
   // Handle slide confirmation with remarks from the bottom sheet
   const handleSlideConfirm = async (remarks: string) => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("You are offline. Connect to internet to update status.");
-      return false;
+      setIsPending(true);
+      const nowIso = new Date().toISOString();
+      await applyLocalAdminNotSure(id, true, remarks);
+      await enqueueOfflineActivity({
+        itemId: id,
+        modelNumber,
+        brandName: brand || "",
+        category: "",
+        boxLocation,
+        action: "not_sure_mark",
+        summary: remarks ? `Marked Not Sure: "${remarks}"` : "Marked Not Sure (offline)",
+        payload: { remarks, notSureAt: nowIso },
+      });
+      setIsNotSure(true);
+      setCurrentRemarks(remarks);
+      setNotSureAt(nowIso);
+      setIsModalOpen(false);
+      setIsPending(false);
+      bumpAdminActivityVersion();
+      toast.success(`Marked ${modelNumber} as "Not Sure" offline — queued to sync`);
+      return true;
     }
     setIsPending(true);
     try {
@@ -71,7 +93,24 @@ export default function NotSureToggleButton({
   // Handle direct clear when already marked as Not Sure
   const handleClear = async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("You are offline. Connect to internet to update status.");
+      setIsPending(true);
+      await applyLocalAdminNotSure(id, false, null);
+      await enqueueOfflineActivity({
+        itemId: id,
+        modelNumber,
+        brandName: brand || "",
+        category: "",
+        boxLocation,
+        action: "not_sure_clear",
+        summary: "Cleared Not Sure tag (offline — queued to sync)",
+        payload: {},
+      });
+      setIsNotSure(false);
+      setCurrentRemarks("");
+      setNotSureAt(null);
+      setIsPending(false);
+      bumpAdminActivityVersion();
+      toast.success(`Cleared "Not Sure" offline — queued to sync`);
       return;
     }
     setIsPending(true);

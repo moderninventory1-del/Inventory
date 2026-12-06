@@ -109,7 +109,11 @@ export default function SlideToRestoreModal({
       });
       setTimeout(() => {
         onClose();
-        window.location.href = `/admin/inventory/${item.id}/edit?restore=true`;
+        if (typeof navigator !== "undefined" && !navigator.onLine) {
+          router.push(`/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`);
+        } else {
+          window.location.href = `/admin/inventory/${item.id}/edit?restore=true`;
+        }
       }, 350);
     } catch {
       toast.error("Failed to open edit page. Please try again.");

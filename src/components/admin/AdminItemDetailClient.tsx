@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { formatDate } from "@/lib/utils";
 import type { InventoryItem } from "@/types";
 import {
@@ -39,11 +39,18 @@ interface AdminItemDetailClientProps {
   initialItem?: InventoryItem | null;
 }
 
-function resolveAdminRouteId(propId?: string, paramId?: string | string[]): string {
+function resolveAdminRouteId(
+  propId?: string,
+  paramId?: string | string[],
+  searchId?: string | null
+): string {
   if (propId) return propId;
+  if (searchId) return searchId;
   if (typeof paramId === "string" && paramId) return paramId;
   if (Array.isArray(paramId) && paramId[0]) return paramId[0];
   if (typeof window !== "undefined") {
+    const queryId = new URLSearchParams(window.location.search).get("id");
+    if (queryId) return queryId;
     const match = window.location.pathname.match(/\/admin\/inventory\/([^/?#]+)/);
     if (match?.[1] && match[1] !== "new") {
       return decodeURIComponent(match[1]);
@@ -67,12 +74,14 @@ export default function AdminItemDetailClient({
   initialItem = null,
 }: AdminItemDetailClientProps) {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const searchId = searchParams?.get("id");
   const { isOnline } = useOfflineSync();
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
-    ? resolveAdminRouteId(itemId, params?.id)
-    : itemId || (typeof params?.id === "string" ? params.id : "");
+    ? resolveAdminRouteId(itemId, params?.id, searchId)
+    : itemId || searchId || (typeof params?.id === "string" ? params.id : "");
 
   const [item, setItem] = useState<InventoryItem | null>(initialItem);
   const [isLoading, setIsLoading] = useState(!initialItem);
@@ -82,7 +91,7 @@ export default function AdminItemDetailClient({
     let cancelled = false;
 
     async function loadAdminItem() {
-      const targetId = resolveAdminRouteId(itemId, params?.id);
+      const targetId = resolveAdminRouteId(itemId, params?.id, searchId);
       if (!targetId) {
         if (!cancelled) setIsLoading(false);
         return;
@@ -121,15 +130,21 @@ export default function AdminItemDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [resolvedId, itemId, params?.id, initialItem, isOnline]);
+  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
 
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-    recordOpenedItem("admin", item).then(() => {
-      if (active) setSavedOffline(true);
-    });
+    if (isOnline) {
+      recordOpenedItem("admin", item).then(() => {
+        if (active) setSavedOffline(true);
+      });
+    } else {
+      getOpenedItemById("admin", item.id).then((existing) => {
+        if (active && existing) setSavedOffline(true);
+      });
+    }
 
     if (typeof document !== "undefined") {
       document.title = `${item.brand.name} ${item.modelNumber} | Admin Details`;
@@ -138,7 +153,7 @@ export default function AdminItemDetailClient({
     return () => {
       active = false;
     };
-  }, [item]);
+  }, [item, isOnline]);
 
   if (isLoading && !item) {
     return (
@@ -243,6 +258,7 @@ export default function AdminItemDetailClient({
             brandName={item.brand.name}
             modelNumber={item.modelNumber}
             category={item.category}
+            isOffline={!isOnline}
           />
         </section>
 
@@ -297,7 +313,11 @@ export default function AdminItemDetailClient({
               </div>
 
               <Link
-                href={`/admin/inventory/${item.id}/edit`}
+                href={
+                  isOnline
+                    ? `/admin/inventory/${item.id}/edit`
+                    : `/admin/item-edit?id=${encodeURIComponent(item.id)}`
+                }
                 className="box-edit-link"
                 title="Change or update storage box"
               >

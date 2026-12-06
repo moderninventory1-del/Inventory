@@ -14,6 +14,8 @@ import type { ActionResult } from "@/app/actions/inventory";
 
 import { createBrand, createCategory } from "@/app/actions/inventory";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
+import { applyLocalAdminEdit, enqueueOfflineActivity } from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface InventoryFormProps {
   item?: InventoryItem;
@@ -31,6 +33,7 @@ export default function InventoryForm({
   isRestoring = false,
 }: InventoryFormProps) {
   const router = useRouter();
+  const { bumpAdminActivityVersion } = useOfflineSync();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [brands, setBrands] = useState(initialBrands);
   const [isAddingBrand, setIsAddingBrand] = useState(false);
@@ -99,6 +102,75 @@ export default function InventoryForm({
       clearAllInventoryCaches();
 
       const formData = new FormData(e.currentTarget);
+
+      // Handle offline mode
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        if (!isEditing || !item) {
+          toast.error("Adding new items offline will be supported soon. Connect to internet to add new items.");
+          setIsSubmitting(false);
+          return;
+        }
+
+        const modelNumber = String(formData.get("modelNumber") ?? "").trim();
+        const brandId = String(formData.get("brandId") ?? "").trim();
+        const category = String(formData.get("category") ?? "").trim().toUpperCase();
+        const boxLocation = String(formData.get("boxLocation") ?? "").trim() || null;
+        const description = String(formData.get("description") ?? "").trim() || null;
+        const frontImageDataUri = (formData.get("frontImageDataUri") as string) || undefined;
+        const backImageDataUri = (formData.get("backImageDataUri") as string) || undefined;
+        const clearBackImage = formData.get("clearBackImage") === "true";
+
+        if (!modelNumber || !brandId || !category) {
+          toast.error("Model number, brand, and category are required");
+          setIsSubmitting(false);
+          return;
+        }
+
+        const matchedBrand = brands.find((b) => b.id === brandId) || item.brand;
+        const shouldRestore = Boolean(isRestoring || item.isDeleted);
+
+        await applyLocalAdminEdit(item.id, {
+          modelNumber,
+          brandId,
+          brand: matchedBrand,
+          category,
+          boxLocation,
+          description,
+          restore: shouldRestore,
+        });
+
+        await enqueueOfflineActivity({
+          itemId: item.id,
+          modelNumber,
+          brandName: matchedBrand.name,
+          category,
+          boxLocation,
+          action: shouldRestore ? "restore" : "edit",
+          summary: shouldRestore
+            ? `Restored & updated${boxLocation ? ` • Box: ${boxLocation}` : ""}`
+            : `Edited details${boxLocation ? ` • Box: ${boxLocation}` : ""}`,
+          payload: {
+            modelNumber,
+            brandId,
+            category,
+            boxLocation,
+            description,
+            restore: shouldRestore,
+            clearBackImage,
+            ...(frontImageDataUri ? { frontImageDataUri } : {}),
+            ...(backImageDataUri ? { backImageDataUri } : {}),
+          },
+        });
+
+        bumpAdminActivityVersion();
+        toast.success(
+          shouldRestore
+            ? "Restored offline — queued to sync"
+            : "Changes saved offline — queued to sync"
+        );
+        router.push("/admin/inventory");
+        return;
+      }
 
       if (!isEditing) {
         // Smart defaults: inject previous text values if left empty

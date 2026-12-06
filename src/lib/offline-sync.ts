@@ -5,14 +5,19 @@ import type { InventoryItem, PublicInventoryItem } from "@/types";
 import {
   applyAdminDelta,
   applyPublicDelta,
+  ensureInitialTop10AdminCached,
   ensureInitialTop10Cached,
   getAdminItemCount,
   getAdminSyncMeta,
+  getAllAdminItems,
   getAllPublicItems,
+  getPendingOfflineActivities,
   getPublicItemCount,
   getPublicSyncMeta,
   replaceAdminDatabase,
   replacePublicDatabase,
+  updateOfflineActivityStatus,
+  upsertAdminItemLocally,
   type BrandRecord,
   type CategoryRecord,
 } from "@/lib/offline-db";
@@ -45,6 +50,83 @@ export interface SyncResult {
 
 let publicSyncPromise: Promise<SyncResult> | null = null;
 let adminSyncPromise: Promise<SyncResult> | null = null;
+let adminQueuePromise: Promise<boolean> | null = null;
+
+/**
+ * Replays queued offline admin mutations sequentially (oldest-first).
+ * Transitions each activity: pending -> syncing -> synced (or failed / reverted to pending on network error).
+ */
+export async function processAdminOfflineQueue(
+  onProgress?: () => void
+): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+  if (adminQueuePromise) return adminQueuePromise;
+
+  adminQueuePromise = (async (): Promise<boolean> => {
+    let anySynced = false;
+    try {
+      const pending = await getPendingOfflineActivities();
+      if (pending.length === 0) return false;
+
+      for (const act of pending) {
+        if (typeof navigator !== "undefined" && !navigator.onLine) break;
+
+        await updateOfflineActivityStatus(act.id, "syncing");
+        onProgress?.();
+
+        try {
+          const res = await fetch("/api/admin/offline-mutations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: act.action,
+              itemId: act.itemId,
+              payload: act.payload,
+            }),
+          });
+
+          if (res.status === 401) {
+            await updateOfflineActivityStatus(act.id, "pending");
+            onProgress?.();
+            break;
+          }
+
+          if (!res.ok) {
+            const errJson = (await res.json().catch(() => ({}))) as { error?: string };
+            await updateOfflineActivityStatus(act.id, "failed", {
+              errorMessage: errJson.error || `Server error (${res.status})`,
+            });
+            onProgress?.();
+            continue;
+          }
+
+          const data = (await res.json()) as { success?: boolean; item?: InventoryItem };
+          if (data.item) {
+            await upsertAdminItemLocally(data.item);
+          }
+
+          await updateOfflineActivityStatus(act.id, "synced", {
+            syncedAt: Date.now(),
+            errorMessage: null,
+          });
+          anySynced = true;
+          onProgress?.();
+        } catch {
+          // Network dropped mid-sync — revert to pending so it retries next time online
+          await updateOfflineActivityStatus(act.id, "pending");
+          onProgress?.();
+          break;
+        }
+      }
+      return anySynced;
+    } finally {
+      adminQueuePromise = null;
+    }
+  })();
+
+  return adminQueuePromise;
+}
 
 export async function syncPublicDatabase(forceFull = false): Promise<SyncResult> {
   if (typeof window === "undefined") {
@@ -188,6 +270,7 @@ export async function syncAdminDatabase(forceFull = false): Promise<SyncResult> 
           data.categories,
           data.serverTime
         );
+        void ensureInitialTop10AdminCached(data.items);
         return {
           success: true,
           itemCount: data.items.length,
@@ -229,6 +312,8 @@ export async function syncAdminDatabase(forceFull = false): Promise<SyncResult> 
         data.items.length > 0 ||
         JSON.stringify(meta?.brands ?? []) !== JSON.stringify(data.brands) ||
         JSON.stringify(meta?.categories ?? []) !== JSON.stringify(data.categories);
+
+      void getAllAdminItems().then((all) => ensureInitialTop10AdminCached(all));
 
       return {
         success: true,

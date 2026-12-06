@@ -14,9 +14,13 @@ import SlideToDeleteModal from "@/components/admin/SlideToDeleteModal";
 import SlideToRestoreModal from "@/components/admin/SlideToRestoreModal";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
 import {
+  enqueueOfflineActivity,
   getOfflinePhotoObjectUrls,
+  getOfflineThumbnailObjectUrl,
   markAdminItemDeletedLocally,
+  saveItemThumbnail,
 } from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface AdminItemCardProps {
   item: InventoryItem;
@@ -31,6 +35,8 @@ export default function AdminItemCard({
   onDelete,
   priority = false,
 }: AdminItemCardProps) {
+  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
+  const isOffline = !isOnline;
   const [isPending, startTransition] = useTransition();
   const [localDeleted, setLocalDeleted] = useState(item.isDeleted);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -38,22 +44,37 @@ export default function AdminItemCard({
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
-  const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
+  const [offlineThumbState, setOfflineThumbState] = useState<{
+    checked: boolean;
+    url: string | null;
+  }>({ checked: false, url: null });
 
   useEffect(() => {
-    if (!imgError) return;
+    if (!isOffline && !imgError) return;
     let active = true;
     let cleanup = () => {};
 
-    getOfflinePhotoObjectUrls(item.id).then((res) => {
+    getOfflineThumbnailObjectUrl(item.id).then(async (thumbRes) => {
       if (!active) {
-        res.revokeAll();
+        thumbRes.revoke();
         return;
       }
-      cleanup = res.revokeAll;
-      const fallback = res.frontDetailUrl || res.frontFullUrl || null;
+      if (thumbRes.url) {
+        cleanup = thumbRes.revoke;
+        setOfflineThumbState({ checked: true, url: thumbRes.url });
+        setImgError(false);
+        return;
+      }
+
+      const photoRes = await getOfflinePhotoObjectUrls(item.id);
+      if (!active) {
+        photoRes.revokeAll();
+        return;
+      }
+      cleanup = photoRes.revokeAll;
+      const fallback = photoRes.frontDetailUrl || photoRes.frontFullUrl || null;
+      setOfflineThumbState({ checked: true, url: fallback });
       if (fallback) {
-        setOfflineThumbUrl(fallback);
         setImgError(false);
       }
     });
@@ -62,24 +83,38 @@ export default function AdminItemCard({
       active = false;
       cleanup();
     };
-  }, [imgError, item.id]);
+  }, [imgError, isOffline, item.id]);
 
-  const imageSrc =
-    offlineThumbUrl ||
-    getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" });
+  const networkThumbUrl = getOptimizedImageUrl(item.frontImage, {
+    width: 400,
+    quality: "auto:eco",
+  });
 
   function handleDelete() {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("You are offline. Connect to internet to delete items.");
-      return;
-    }
     setIsDeleteModalOpen(true);
   }
 
   function handleConfirmDelete() {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("You are offline. Connect to internet to delete items.");
-      setIsDeleteModalOpen(false);
+      startTransition(async () => {
+        await markAdminItemDeletedLocally(item.id);
+        await enqueueOfflineActivity({
+          itemId: item.id,
+          modelNumber: item.modelNumber,
+          brandName: item.brand.name,
+          category: item.category,
+          boxLocation: item.boxLocation,
+          action: "delete",
+          summary: "Moved to trash (offline — queued to sync)",
+          payload: {},
+        });
+        toast.success("Deleted offline — queued to sync");
+        setLocalDeleted(true);
+        setIsDeleteModalOpen(false);
+        clearAllInventoryCaches();
+        bumpAdminActivityVersion();
+        onDelete?.(item.id);
+      });
       return;
     }
     startTransition(async () => {
@@ -132,55 +167,108 @@ export default function AdminItemCard({
             flexShrink: 0,
           }}
         >
-          {!imgLoaded && !imgError && (
-            <div
-              className="skeleton"
-              style={{
-                position: "absolute",
-                inset: 0,
-                zIndex: 1,
-              }}
-            />
-          )}
-          {imgError ? (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "6px",
-                color: "var(--color-text-muted)",
-                fontSize: "11.5px",
-                fontWeight: 600,
-              }}
-            >
-              <Tv2 size={28} strokeWidth={1.5} />
-              <span>Photo cached online</span>
-            </div>
+          {isOffline ? (
+            !offlineThumbState.checked ? (
+              <div
+                className="skeleton"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 1,
+                }}
+              />
+            ) : offlineThumbState.url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={offlineThumbState.url}
+                alt={`${item.brand.name} ${item.modelNumber}`}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  padding: "16px",
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "6px",
+                  color: "var(--color-text-muted)",
+                  fontSize: "11.5px",
+                  fontWeight: 600,
+                }}
+              >
+                <Tv2 size={28} strokeWidth={1.5} />
+                <span>Offline • Tap for details</span>
+              </div>
+            )
           ) : (
-            <Image
-              src={imageSrc}
-              alt={`${item.brand.name} ${item.modelNumber}`}
-              fill
-              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-              style={{
-                objectFit: "contain",
-                padding: "16px",
-                opacity: imgLoaded ? 1 : 0,
-                transition: "opacity 240ms ease-out",
-              }}
-              loading={priority ? "eager" : "lazy"}
-              priority={priority}
-              unoptimized
-              onLoad={() => setImgLoaded(true)}
-              onError={() => {
-                setImgError(true);
-                setImgLoaded(true);
-              }}
-            />
+            <>
+              {!imgLoaded && !imgError && (
+                <div
+                  className="skeleton"
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    zIndex: 1,
+                  }}
+                />
+              )}
+              {imgError ? (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "6px",
+                    color: "var(--color-text-muted)",
+                    fontSize: "11.5px",
+                    fontWeight: 600,
+                  }}
+                >
+                  <Tv2 size={28} strokeWidth={1.5} />
+                  <span>Photo cached online</span>
+                </div>
+              ) : (
+                <Image
+                  src={networkThumbUrl}
+                  alt={`${item.brand.name} ${item.modelNumber}`}
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                  crossOrigin="anonymous"
+                  style={{
+                    objectFit: "contain",
+                    padding: "16px",
+                    opacity: imgLoaded ? 1 : 0,
+                    transition: "opacity 240ms ease-out",
+                  }}
+                  loading={priority ? "eager" : "lazy"}
+                  priority={priority}
+                  unoptimized
+                  onLoad={() => {
+                    setImgLoaded(true);
+                    if (networkThumbUrl) {
+                      void saveItemThumbnail(item.id, networkThumbUrl);
+                    }
+                  }}
+                  onError={() => {
+                    setImgError(true);
+                    setImgLoaded(true);
+                  }}
+                />
+              )}
+            </>
           )}
           {/* Category badge overlay */}
           <div
@@ -355,7 +443,11 @@ export default function AdminItemCard({
             ) : localDeleted ? (
               <div style={{ display: "flex", gap: "8px", width: "100%" }}>
                 <Link
-                  href={`/admin/inventory/${item.id}`}
+                  href={
+                    isOffline
+                      ? `/admin/item-view?id=${encodeURIComponent(item.id)}`
+                      : `/admin/inventory/${item.id}`
+                  }
                   className="btn-secondary"
                   style={{
                     padding: "8px 12px",
@@ -372,7 +464,11 @@ export default function AdminItemCard({
                   <span>View Details</span>
                 </Link>
                 <Link
-                  href={`/admin/inventory/${item.id}/edit?restore=true`}
+                  href={
+                    isOffline
+                      ? `/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`
+                      : `/admin/inventory/${item.id}/edit?restore=true`
+                  }
                   className="btn-secondary"
                   style={{
                     padding: "8px 12px",
@@ -396,7 +492,11 @@ export default function AdminItemCard({
             ) : (
               <>
                 <Link
-                  href={`/admin/inventory/${item.id}`}
+                  href={
+                    isOffline
+                      ? `/admin/item-view?id=${encodeURIComponent(item.id)}`
+                      : `/admin/inventory/${item.id}`
+                  }
                   className="btn-secondary"
                   style={{ padding: "8px", flex: 1, display: "flex", justifyContent: "center" }}
                   title="View Item Details"
@@ -404,7 +504,11 @@ export default function AdminItemCard({
                   <Eye size={16} />
                 </Link>
                 <Link
-                  href={`/admin/inventory/${item.id}/edit`}
+                  href={
+                    isOffline
+                      ? `/admin/item-edit?id=${encodeURIComponent(item.id)}`
+                      : `/admin/inventory/${item.id}/edit`
+                  }
                   className="btn-secondary"
                   style={{ padding: "8px", flex: 1, display: "flex", justifyContent: "center" }}
                   title="Edit Item"

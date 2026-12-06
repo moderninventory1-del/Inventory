@@ -13,15 +13,20 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   getAdminItemCount,
   getAdminSyncMeta,
+  getPendingOfflineActivities,
   getPublicItemCount,
   getPublicSyncMeta,
   openOfflineDb,
 } from "@/lib/offline-db";
-import { syncAdminDatabase, syncPublicDatabase } from "@/lib/offline-sync";
+import {
+  processAdminOfflineQueue,
+  syncAdminDatabase,
+  syncPublicDatabase,
+} from "@/lib/offline-sync";
 
 interface OfflineSyncContextValue {
   isOnline: boolean;
@@ -33,10 +38,14 @@ interface OfflineSyncContextValue {
   adminItemCount: number;
   adminLastSyncedAt: string | null;
   adminSyncVersion: number;
+  adminActivityVersion: number;
+  pendingAdminCount: number;
   syncPublicNow: (forceFull?: boolean) => Promise<void>;
   syncAdminNow: (forceFull?: boolean) => Promise<void>;
+  syncAdminQueueNow: () => Promise<void>;
   bumpPublicSyncVersion: () => void;
   bumpAdminSyncVersion: () => void;
+  bumpAdminActivityVersion: () => void;
 }
 
 const OfflineSyncContext = createContext<OfflineSyncContextValue | null>(null);
@@ -56,6 +65,7 @@ function getOnlineSnapshot(): boolean {
 
 export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   const isOnline = useSyncExternalStore(
@@ -73,22 +83,26 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const [adminItemCount, setAdminItemCount] = useState(0);
   const [adminLastSyncedAt, setAdminLastSyncedAt] = useState<string | null>(null);
   const [adminSyncVersion, setAdminSyncVersion] = useState(0);
+  const [adminActivityVersion, setAdminActivityVersion] = useState(0);
+  const [pendingAdminCount, setPendingAdminCount] = useState(0);
 
   const lastPublicAttemptRef = useRef(0);
   const lastAdminAttemptRef = useRef(0);
 
   const refreshLocalCounts = useCallback(async () => {
     try {
-      const [pubCount, pubMeta, admCount, admMeta] = await Promise.all([
+      const [pubCount, pubMeta, admCount, admMeta, pendingActs] = await Promise.all([
         getPublicItemCount(),
         getPublicSyncMeta(),
         getAdminItemCount(),
         getAdminSyncMeta(),
+        getPendingOfflineActivities(),
       ]);
       setPublicItemCount(pubCount);
       setPublicLastSyncedAt(pubMeta?.lastSyncedAt || null);
       setAdminItemCount(admCount);
       setAdminLastSyncedAt(admMeta?.lastSyncedAt || null);
+      setPendingAdminCount(pendingActs.length);
     } catch {}
   }, []);
 
@@ -121,18 +135,45 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     lastAdminAttemptRef.current = Date.now();
     setIsSyncingAdmin(true);
     try {
+      // Replay any queued offline mutations before pulling fresh server DB
+      const replayed = await processAdminOfflineQueue(() => {
+        setAdminActivityVersion((v) => v + 1);
+        void refreshLocalCounts();
+      });
+
       const result = await syncAdminDatabase(forceFull);
       setAdminItemCount(result.itemCount);
       if (result.lastSyncedAt) {
         setAdminLastSyncedAt(result.lastSyncedAt);
       }
-      if (result.success && result.changed) {
+      if ((result.success && result.changed) || replayed) {
         setAdminSyncVersion((v) => v + 1);
       }
+      await refreshLocalCounts();
     } finally {
       setIsSyncingAdmin(false);
     }
-  }, []);
+  }, [refreshLocalCounts]);
+
+  const syncAdminQueueNow = useCallback(async () => {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    setIsSyncingAdmin(true);
+    try {
+      const replayed = await processAdminOfflineQueue(() => {
+        setAdminActivityVersion((v) => v + 1);
+        void refreshLocalCounts();
+      });
+      if (replayed) {
+        await syncAdminDatabase(false);
+        await syncPublicDatabase(false);
+        setAdminSyncVersion((v) => v + 1);
+        setPublicSyncVersion((v) => v + 1);
+      }
+      await refreshLocalCounts();
+    } finally {
+      setIsSyncingAdmin(false);
+    }
+  }, [refreshLocalCounts]);
 
   const bumpPublicSyncVersion = useCallback(() => {
     refreshLocalCounts();
@@ -141,6 +182,12 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
 
   const bumpAdminSyncVersion = useCallback(() => {
     refreshLocalCounts();
+    setAdminSyncVersion((v) => v + 1);
+  }, [refreshLocalCounts]);
+
+  const bumpAdminActivityVersion = useCallback(() => {
+    refreshLocalCounts();
+    setAdminActivityVersion((v) => v + 1);
     setAdminSyncVersion((v) => v + 1);
   }, [refreshLocalCounts]);
 
@@ -155,11 +202,21 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
           void syncPublicNow();
           if (isAdminRoute) {
             void syncAdminNow();
+            router.prefetch("/admin/item-view");
+            router.prefetch("/admin/item-edit");
+            if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+              try {
+                navigator.serviceWorker.controller.postMessage({
+                  type: "PRECACHE_ADMIN_ROUTES",
+                  urls: ["/admin", "/admin/inventory", "/admin/item-view", "/admin/item-edit"],
+                });
+              } catch {}
+            }
           }
         }
       })
       .catch(() => {});
-  }, [isAdminRoute, refreshLocalCounts, syncAdminNow, syncPublicNow]);
+  }, [isAdminRoute, refreshLocalCounts, router, syncAdminNow, syncPublicNow]);
 
   // Listen for online transitions and app resume (important for Safari & Android PWAs)
   useEffect(() => {
@@ -208,10 +265,14 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       adminItemCount,
       adminLastSyncedAt,
       adminSyncVersion,
+      adminActivityVersion,
+      pendingAdminCount,
       syncPublicNow,
       syncAdminNow,
+      syncAdminQueueNow,
       bumpPublicSyncVersion,
       bumpAdminSyncVersion,
+      bumpAdminActivityVersion,
     }),
     [
       isOnline,
@@ -223,10 +284,14 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       adminItemCount,
       adminLastSyncedAt,
       adminSyncVersion,
+      adminActivityVersion,
+      pendingAdminCount,
       syncPublicNow,
       syncAdminNow,
+      syncAdminQueueNow,
       bumpPublicSyncVersion,
       bumpAdminSyncVersion,
+      bumpAdminActivityVersion,
     ]
   );
 

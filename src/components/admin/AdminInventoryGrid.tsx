@@ -75,7 +75,7 @@ export default function AdminInventoryGrid({
     retryFilter,
     resetFilters,
   } = useInventoryFilter();
-  const { adminSyncVersion, syncAdminNow } = useOfflineSync();
+  const { adminSyncVersion, adminActivityVersion, syncAdminNow } = useOfflineSync();
 
   const liveShowDeleted = filters.status === "deleted" || filters.status === "all";
 
@@ -219,6 +219,7 @@ export default function AdminInventoryGrid({
     };
   }, [
     adminSyncVersion,
+    adminActivityVersion,
     initialData,
     brands,
     categories,

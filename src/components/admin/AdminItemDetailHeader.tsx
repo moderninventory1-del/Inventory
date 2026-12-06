@@ -16,7 +16,8 @@ import {
 import toast from "react-hot-toast";
 import { deleteInventoryItem } from "@/app/actions/inventory";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
-import { markAdminItemDeletedLocally } from "@/lib/offline-db";
+import { enqueueOfflineActivity, markAdminItemDeletedLocally } from "@/lib/offline-db";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import SlideToDeleteModal from "@/components/admin/SlideToDeleteModal";
 import SlideToRestoreModal from "@/components/admin/SlideToRestoreModal";
 
@@ -34,6 +35,7 @@ interface AdminItemDetailHeaderProps {
 
 export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderProps) {
   const router = useRouter();
+  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -50,8 +52,23 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
 
   const handleConfirmDelete = async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      toast.error("You are offline. Connect to internet to delete items.");
+      setIsDeleting(true);
+      await markAdminItemDeletedLocally(item.id);
+      await enqueueOfflineActivity({
+        itemId: item.id,
+        modelNumber: item.modelNumber,
+        brandName: item.brand.name,
+        category: item.category || "",
+        boxLocation: item.boxLocation,
+        action: "delete",
+        summary: "Moved to trash (offline — queued to sync)",
+        payload: {},
+      });
+      toast.success("Deleted offline — queued to sync");
+      clearAllInventoryCaches();
+      bumpAdminActivityVersion();
       setIsDeleteModalOpen(false);
+      router.push("/admin/inventory");
       return;
     }
     setIsDeleting(true);
@@ -208,7 +225,11 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
             </button>
           ) : (
             <Link
-              href={`/admin/inventory/${item.id}/edit?restore=true`}
+              href={
+                isOnline
+                  ? `/admin/inventory/${item.id}/edit?restore=true`
+                  : `/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`
+              }
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -234,7 +255,11 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
 
           {/* Edit Button (Always on the Right) */}
           <Link
-            href={`/admin/inventory/${item.id}/edit`}
+            href={
+              isOnline
+                ? `/admin/inventory/${item.id}/edit`
+                : `/admin/item-edit?id=${encodeURIComponent(item.id)}`
+            }
             style={{
               display: "inline-flex",
               alignItems: "center",

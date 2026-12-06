@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v10";
+const CACHE_VERSION = "modern-electronics-v11";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -188,6 +188,42 @@ self.addEventListener("message", (event) => {
     return;
   }
 
+  if (data.type === "PRECACHE_ADMIN_ROUTES" && Array.isArray(data.urls)) {
+    event.waitUntil(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        const chunkUrls = new Set();
+        await Promise.allSettled(
+          data.urls.map(async (routeUrl) => {
+            try {
+              const res = await fetch(routeUrl, { cache: "reload" });
+              if (res && res.ok && !res.redirected) {
+                try {
+                  const html = await res.clone().text();
+                  const matches = html.match(/\/_next\/static\/[^"'\s)<>]+/g);
+                  if (matches) {
+                    for (const m of matches) chunkUrls.add(m);
+                  }
+                } catch {}
+                await cache.put(routeUrl, res);
+              }
+            } catch {}
+          })
+        );
+        await Promise.allSettled(
+          Array.from(chunkUrls).map(async (chunkUrl) => {
+            try {
+              const existing = await cache.match(chunkUrl);
+              if (existing) return;
+              const res = await fetch(chunkUrl);
+              if (res && res.ok) await cache.put(chunkUrl, res);
+            } catch {}
+          })
+        );
+      })
+    );
+    return;
+  }
+
   if (data.type === "CACHE_OPENED_ITEM") {
     event.waitUntil(
       (async () => {
@@ -249,7 +285,8 @@ self.addEventListener("fetch", (event) => {
     !url.protocol.startsWith("http") ||
     url.pathname.startsWith("/api/auth") ||
     url.pathname.startsWith("/api/inventory/sync") ||
-    url.pathname.startsWith("/api/admin/inventory/sync")
+    url.pathname.startsWith("/api/admin/inventory/sync") ||
+    url.pathname.startsWith("/api/admin/offline-mutations")
   ) {
     return;
   }
@@ -366,7 +403,9 @@ self.addEventListener("fetch", (event) => {
               url.pathname === "/" ||
               url.pathname === "/item-view" ||
               url.pathname === "/admin" ||
-              url.pathname === "/admin/inventory"
+              url.pathname === "/admin/inventory" ||
+              url.pathname === "/admin/item-view" ||
+              url.pathname === "/admin/item-edit"
             ) {
               caches
                 .open(STATIC_CACHE)
@@ -411,6 +450,8 @@ self.addEventListener("fetch", (event) => {
               url.pathname === "/item-view" ||
               url.pathname === "/admin" ||
               url.pathname === "/admin/inventory" ||
+              url.pathname === "/admin/item-view" ||
+              url.pathname === "/admin/item-edit" ||
               url.pathname === "/offline/admin-item"
             ) {
               caches
@@ -442,9 +483,24 @@ self.addEventListener("fetch", (event) => {
             );
           }
 
+          const editMatch = url.pathname.match(/^\/admin\/inventory\/([^/]+)\/edit$/);
+          if (editMatch?.[1]) {
+            const restoreParam = url.searchParams.get("restore") === "true" ? "&restore=true" : "";
+            return Response.redirect(
+              new URL(
+                `/admin/item-edit?id=${encodeURIComponent(editMatch[1])}${restoreParam}`,
+                url.origin
+              ),
+              302
+            );
+          }
+
           if (isAdminItemRoute(url.pathname)) {
-            const adminItemShell = await caches.match("/offline/admin-item");
-            if (adminItemShell) return adminItemShell;
+            const adminId = url.pathname.slice("/admin/inventory/".length);
+            return Response.redirect(
+              new URL(`/admin/item-view?id=${encodeURIComponent(adminId)}`, url.origin),
+              302
+            );
           }
 
           // 4. Admin fallback

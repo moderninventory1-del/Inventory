@@ -250,7 +250,9 @@ export default function RecentOfflineModal({
                 const item = rec.item as PublicInventoryItem & Partial<InventoryItem>;
                 const href =
                   scope === "admin"
-                    ? `/admin/inventory/${item.id}`
+                    ? isOnline
+                      ? `/admin/inventory/${item.id}`
+                      : `/admin/item-view?id=${encodeURIComponent(item.id)}`
                     : isOnline
                     ? `/item/${item.id}`
                     : `/item-view?id=${encodeURIComponent(item.id)}`;
