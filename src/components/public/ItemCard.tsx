@@ -13,15 +13,22 @@ import { getOfflinePhotoObjectUrls } from "@/lib/offline-db";
 interface ItemCardProps {
   item: PublicInventoryItem;
   priority?: boolean;
+  isOffline?: boolean;
+  hasOfflinePhoto?: boolean;
 }
 
-export default function ItemCard({ item, priority = false }: ItemCardProps) {
+export default function ItemCard({
+  item,
+  priority = false,
+  isOffline = false,
+  hasOfflinePhoto = false,
+}: ItemCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
   const [offlineThumbUrl, setOfflineThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!imgError) return;
+    if (!imgError && !(isOffline && hasOfflinePhoto)) return;
     let active = true;
     let cleanup = () => {};
 
@@ -42,15 +49,19 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
       active = false;
       cleanup();
     };
-  }, [imgError, item.id]);
+  }, [imgError, isOffline, hasOfflinePhoto, item.id]);
 
+  const skipImageOffline = isOffline && !hasOfflinePhoto;
   const imageSrc =
     offlineThumbUrl ||
     getOptimizedImageUrl(item.frontImage, { width: 500, quality: "auto:good" });
 
+  const href = isOffline ? `/item-view?id=${encodeURIComponent(item.id)}` : `/item/${item.id}`;
+
   return (
     <Link
-      href={`/item/${item.id}`}
+      href={href}
+      prefetch={!isOffline}
       style={{ textDecoration: "none", display: "block" }}
     >
       <article
@@ -73,7 +84,7 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
             flexShrink: 0,
           }}
         >
-          {!imgLoaded && !imgError && (
+          {!skipImageOffline && !imgLoaded && !imgError && (
             <div
               className="skeleton"
               style={{
@@ -83,7 +94,7 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
               }}
             />
           )}
-          {imgError ? (
+          {skipImageOffline || imgError ? (
             <div
               style={{
                 position: "absolute",
@@ -99,7 +110,7 @@ export default function ItemCard({ item, priority = false }: ItemCardProps) {
               }}
             >
               <Tv2 size={28} strokeWidth={1.5} />
-              <span>Photo cached online</span>
+              <span>{skipImageOffline ? "Offline • Tap for details" : "Photo cached online"}</span>
             </div>
           ) : (
             <Image

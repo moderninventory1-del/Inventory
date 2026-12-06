@@ -3,6 +3,7 @@
 // Infinite-scroll inventory grid with immediate skeleton transitions and scroll restoration
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import ItemCard from "./ItemCard";
 import ItemCardSkeleton from "./ItemCardSkeleton";
 import type { PublicInventoryItem, PaginatedResponse } from "@/types";
@@ -12,6 +13,7 @@ import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllPublicItems,
+  getSavedPublicPhotoIds,
   seedPublicItemsIfEmpty,
   type BrandRecord,
 } from "@/lib/offline-db";
@@ -71,7 +73,25 @@ export default function InventoryGrid({
     retryFilter,
     resetFilters,
   } = useInventoryFilter();
-  const { publicSyncVersion, syncPublicNow } = useOfflineSync();
+  const router = useRouter();
+  const { isOnline, publicSyncVersion, syncPublicNow } = useOfflineSync();
+  const [savedPhotoIds, setSavedPhotoIds] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    if (isOnline) {
+      router.prefetch("/item-view");
+    }
+  }, [isOnline, router]);
+
+  useEffect(() => {
+    let active = true;
+    getSavedPublicPhotoIds().then((ids) => {
+      if (active) setSavedPhotoIds(ids);
+    });
+    return () => {
+      active = false;
+    };
+  }, [publicSyncVersion, isOnline]);
 
   // Initialize from cache ONLY when returning to initial matching filter and initialData is non-empty
   const [items, setItems] = useState<PublicInventoryItem[]>(() => {
@@ -619,7 +639,12 @@ export default function InventoryGrid({
             className="animate-fade-in"
             style={{ animationDelay: `${Math.min(i % 15, 6) * 40}ms` }}
           >
-            <ItemCard item={item} priority={i < 4} />
+            <ItemCard
+              item={item}
+              priority={i < 4}
+              isOffline={!isOnline}
+              hasOfflinePhoto={savedPhotoIds.has(item.id)}
+            />
           </div>
         ))}
 

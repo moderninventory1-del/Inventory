@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { formatDate } from "@/lib/utils";
 import type { PublicInventoryItem } from "@/types";
 import {
@@ -39,11 +39,18 @@ interface ItemDetailClientProps {
   initialItem?: PublicInventoryItem | null;
 }
 
-function resolveRouteItemId(propId?: string, paramId?: string | string[]): string {
+function resolveRouteItemId(
+  propId?: string,
+  paramId?: string | string[],
+  searchId?: string | null
+): string {
   if (propId) return propId;
+  if (searchId) return searchId;
   if (typeof paramId === "string" && paramId) return paramId;
   if (Array.isArray(paramId) && paramId[0]) return paramId[0];
   if (typeof window !== "undefined") {
+    const queryId = new URLSearchParams(window.location.search).get("id");
+    if (queryId) return queryId;
     const match = window.location.pathname.match(/\/item\/([^/?#]+)/);
     if (match?.[1] && match[1] !== "offline") {
       return decodeURIComponent(match[1]);
@@ -67,12 +74,14 @@ export default function ItemDetailClient({
   initialItem = null,
 }: ItemDetailClientProps) {
   const params = useParams();
+  const searchParams = useSearchParams();
+  const searchId = searchParams?.get("id");
   const { isOnline } = useOfflineSync();
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
-    ? resolveRouteItemId(itemId, params?.id)
-    : itemId || (typeof params?.id === "string" ? params.id : "");
+    ? resolveRouteItemId(itemId, params?.id, searchId)
+    : itemId || searchId || (typeof params?.id === "string" ? params.id : "");
 
   const [item, setItem] = useState<PublicInventoryItem | null>(initialItem);
   const [isLoading, setIsLoading] = useState(!initialItem);
@@ -82,7 +91,7 @@ export default function ItemDetailClient({
     let cancelled = false;
 
     async function loadItem() {
-      const targetId = resolveRouteItemId(itemId, params?.id);
+      const targetId = resolveRouteItemId(itemId, params?.id, searchId);
       if (!targetId) {
         if (!cancelled) setIsLoading(false);
         return;
@@ -126,16 +135,24 @@ export default function ItemDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [resolvedId, itemId, params?.id, initialItem, isOnline]);
+  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
 
-  // Persist into Last 10 Opened Items + download front/back photos into IndexedDB
+  // Persist into Last 10 Opened Items + download front/back photos into IndexedDB (only when online!)
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-    recordOpenedItem("public", item).then(() => {
-      if (active) setSavedOffline(true);
-    });
+    if (isOnline) {
+      recordOpenedItem("public", item).then(() => {
+        if (active) setSavedOffline(true);
+      });
+    } else {
+      getOpenedItemById("public", item.id).then((existing) => {
+        if (active && existing) {
+          setSavedOffline(true);
+        }
+      });
+    }
 
     if (typeof document !== "undefined") {
       document.title = `${item.brand.name} ${item.modelNumber} — ${item.category} | Modern Electronics`;
@@ -144,7 +161,7 @@ export default function ItemDetailClient({
     return () => {
       active = false;
     };
-  }, [item]);
+  }, [item, isOnline]);
 
   if (isLoading && !item) {
     return <ItemDetailLoading />;
@@ -240,6 +257,7 @@ export default function ItemDetailClient({
                 brandName={item.brand.name}
                 modelNumber={item.modelNumber}
                 category={item.category}
+                isOffline={!isOnline}
               />
 
               <div className="gallery-hint">

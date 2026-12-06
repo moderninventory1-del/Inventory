@@ -5,8 +5,10 @@ import type { InventoryItem, PublicInventoryItem } from "@/types";
 import {
   applyAdminDelta,
   applyPublicDelta,
+  ensureInitialTop10Cached,
   getAdminItemCount,
   getAdminSyncMeta,
+  getAllPublicItems,
   getPublicItemCount,
   getPublicSyncMeta,
   replaceAdminDatabase,
@@ -76,6 +78,7 @@ export async function syncPublicDatabase(forceFull = false): Promise<SyncResult>
           data.categories,
           data.serverTime
         );
+        void ensureInitialTop10Cached(data.items);
         return {
           success: true,
           itemCount: data.items.length,
@@ -120,6 +123,9 @@ export async function syncPublicDatabase(forceFull = false): Promise<SyncResult>
         data.deletedIds.length > 0 ||
         JSON.stringify(meta?.brands ?? []) !== JSON.stringify(data.brands) ||
         JSON.stringify(meta?.categories ?? []) !== JSON.stringify(data.categories);
+
+      // Ensure at least 10 items have offline photos if user hasn't opened 10 yet
+      void getAllPublicItems().then((all) => ensureInitialTop10Cached(all));
 
       return {
         success: true,

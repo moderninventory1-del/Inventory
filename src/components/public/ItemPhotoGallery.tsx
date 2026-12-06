@@ -18,6 +18,7 @@ interface ItemPhotoGalleryProps {
   brandName: string;
   modelNumber: string;
   category: string;
+  isOffline?: boolean;
 }
 
 const emptySubscribe = () => () => {};
@@ -28,6 +29,7 @@ export default function ItemPhotoGallery({
   backImage,
   altText,
   category,
+  isOffline: isOfflineProp,
 }: ItemPhotoGalleryProps) {
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -48,6 +50,7 @@ export default function ItemPhotoGallery({
     backDetailUrl?: string;
     backFullUrl?: string;
   }>({});
+  const [photosChecked, setPhotosChecked] = useState(!itemId);
 
   // Gesture and transform states
   const [scale, setScale] = useState(1);
@@ -82,7 +85,13 @@ export default function ItemPhotoGallery({
   const isMouseDownRef = useRef(false);
   const mouseStartRef = useRef({ x: 0, y: 0 });
 
-  const isOffline = mounted && typeof navigator !== "undefined" && !navigator.onLine;
+  const isOffline =
+    isOfflineProp !== undefined
+      ? isOfflineProp
+      : mounted && typeof navigator !== "undefined" && !navigator.onLine;
+  const hasOfflineFront = Boolean(offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl);
+  const hasOfflineBack = Boolean(offlinePhotos.backDetailUrl || offlinePhotos.backFullUrl);
+  const blockOfflineNetworkImages = isOffline && photosChecked && !hasOfflineFront;
   const frontNetworkSrc = getOptimizedImageUrl(frontImage, { width: 800, quality: "auto:good" });
   const backNetworkSrc = backImage
     ? getOptimizedImageUrl(backImage, { width: 800, quality: "auto:good" })
@@ -131,6 +140,7 @@ export default function ItemPhotoGallery({
         backDetailUrl: res.backDetailUrl,
         backFullUrl: res.backFullUrl,
       });
+      setPhotosChecked(true);
     });
 
     return () => {
@@ -550,52 +560,82 @@ export default function ItemPhotoGallery({
       {/* ── Front Image Card ── */}
       <div
         className="card photo-card-plain"
-        onClick={() => openViewer(0)}
+        onClick={() => {
+          if (!blockOfflineNetworkImages) openViewer(0);
+        }}
         style={{
           overflow: "hidden",
           position: "relative",
           aspectRatio: "16/10",
           background: "var(--color-bg-surface)",
-          cursor: "pointer",
+          cursor: blockOfflineNetworkImages ? "default" : "pointer",
           borderRadius: "16px",
           transition: "transform 180ms ease, box-shadow 180ms ease",
         }}
       >
-        {/* Skeleton Shimmer Loading Placeholder */}
-        {!isFrontLoaded && (
+        {blockOfflineNetworkImages ? (
           <div
-            className="skeleton"
             style={{
               position: "absolute",
               inset: 0,
-              zIndex: 1,
-              borderRadius: "16px",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "8px",
+              padding: "24px",
+              textAlign: "center",
+              color: "var(--color-text-muted)",
+              background: "var(--color-bg-surface)",
             }}
-          />
+          >
+            <Tv2 size={32} strokeWidth={1.5} />
+            <span style={{ fontSize: "13px", fontWeight: 700, color: "var(--color-text-secondary)" }}>
+              Photos not stored offline
+            </span>
+            <span style={{ fontSize: "12px", maxWidth: "280px", lineHeight: 1.45 }}>
+              Offline photos are saved for the 10 latest items. All specifications below remain available.
+            </span>
+          </div>
+        ) : (
+          <>
+            {/* Skeleton Shimmer Loading Placeholder */}
+            {!isFrontLoaded && (
+              <div
+                className="skeleton"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  zIndex: 1,
+                  borderRadius: "16px",
+                }}
+              />
+            )}
+            <Image
+              src={effectiveFrontCardSrc}
+              alt={`${altText} — front`}
+              fill
+              sizes="(max-width: 768px) 100vw, 55vw"
+              style={{
+                objectFit: "contain",
+                padding: "16px",
+                opacity: isFrontLoaded ? 1 : 0,
+                transition: "opacity 280ms ease-out",
+              }}
+              priority
+              unoptimized
+              onLoad={() => setIsFrontLoaded(true)}
+              onError={() => {
+                if (!frontError && (offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl)) {
+                  setFrontError(true);
+                } else {
+                  setFrontError(true);
+                  setIsFrontLoaded(true);
+                }
+              }}
+            />
+          </>
         )}
-        <Image
-          src={effectiveFrontCardSrc}
-          alt={`${altText} — front`}
-          fill
-          sizes="(max-width: 768px) 100vw, 55vw"
-          style={{
-            objectFit: "contain",
-            padding: "16px",
-            opacity: isFrontLoaded ? 1 : 0,
-            transition: "opacity 280ms ease-out",
-          }}
-          priority
-          unoptimized
-          onLoad={() => setIsFrontLoaded(true)}
-          onError={() => {
-            if (!frontError && (offlinePhotos.frontDetailUrl || offlinePhotos.frontFullUrl)) {
-              setFrontError(true);
-            } else {
-              setFrontError(true);
-              setIsFrontLoaded(true);
-            }
-          }}
-        />
         {frontError && !offlinePhotos.frontDetailUrl && !offlinePhotos.frontFullUrl && (
           <div
             style={{
@@ -621,8 +661,8 @@ export default function ItemPhotoGallery({
         </div>
       </div>
 
-      {/* ── Back Image Card (if available) ── */}
-      {backImage && (
+      {/* ── Back Image Card (if available and not blocked offline) ── */}
+      {backImage && (!isOffline || hasOfflineBack) && (
         <div
           className="card photo-card-plain"
           onClick={() => openViewer(1)}

@@ -2,6 +2,7 @@
 // src/components/shared/BackButton.tsx
 // Native browser history back button to guarantee exact scroll and state restoration identical to mobile navigation
 
+import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 interface BackButtonProps {
@@ -19,6 +20,8 @@ export default function BackButton({
   title,
   style,
 }: BackButtonProps) {
+  const router = useRouter();
+
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (typeof window !== "undefined") {
@@ -28,7 +31,7 @@ export default function BackButton({
         return;
       }
       // Fallback if accessed via direct URL
-      window.location.href = fallbackHref;
+      router.push(fallbackHref);
     }
   };
 

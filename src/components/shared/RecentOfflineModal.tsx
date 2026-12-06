@@ -12,6 +12,7 @@ import {
   type OpenedItemRecord,
 } from "@/lib/offline-db";
 import { getOptimizedImageUrl } from "@/lib/utils";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface RecentOfflineModalProps {
   isOpen: boolean;
@@ -107,6 +108,7 @@ export default function RecentOfflineModal({
   onClose,
   scope,
 }: RecentOfflineModalProps) {
+  const { isOnline } = useOfflineSync();
   const [records, setRecords] = useState<OpenedItemRecord[]>([]);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
 
@@ -241,7 +243,11 @@ export default function RecentOfflineModal({
               {records.map((rec) => {
                 const item = rec.item as PublicInventoryItem & Partial<InventoryItem>;
                 const href =
-                  scope === "admin" ? `/admin/inventory/${item.id}` : `/item/${item.id}`;
+                  scope === "admin"
+                    ? `/admin/inventory/${item.id}`
+                    : isOnline
+                    ? `/item/${item.id}`
+                    : `/item-view?id=${encodeURIComponent(item.id)}`;
 
                 return (
                   <Link

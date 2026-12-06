@@ -5,11 +5,13 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { MapPin, Phone, ExternalLink } from "lucide-react";
+import { MapPin, Phone, ExternalLink, WifiOff } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 export default function Navbar() {
   const pathname = usePathname();
+  const { isOnline } = useOfflineSync();
 
   // On the homepage, the page itself renders the sticky search & filter bar in the top CTA area
   if (pathname === "/") {
@@ -36,10 +38,25 @@ export default function Navbar() {
                 <Link href="/" className="navbar-brand-title">
                   Modern Electronics
                 </Link>
-                <span className="navbar-live-pill" title="Live Stock Inventory Available">
-                  <span className="navbar-live-dot" />
-                  Live Stock
-                </span>
+                {!isOnline ? (
+                  <span
+                    className="navbar-live-pill"
+                    style={{
+                      color: "#b45309",
+                      background: "rgba(245, 158, 11, 0.12)",
+                      borderColor: "rgba(245, 158, 11, 0.3)",
+                    }}
+                    title="Viewing Offline Database"
+                  >
+                    <WifiOff size={10} />
+                    Offline DB
+                  </span>
+                ) : (
+                  <span className="navbar-live-pill" title="Live Stock Inventory Available">
+                    <span className="navbar-live-dot" />
+                    Live Stock
+                  </span>
+                )}
               </div>
 
               {/* Desktop-only secondary address line inside brand info */}

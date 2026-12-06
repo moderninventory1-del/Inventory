@@ -523,10 +523,21 @@ export async function recordOpenedItem(
     const db = await openOfflineDb();
     const key = `${scope}:${item.id}`;
     const now = Date.now();
+    const isOnline = typeof navigator === "undefined" || navigator.onLine;
 
     // 1. Upsert into openedItems and prune oldest beyond MAX_OPENED_ITEMS (10)
     const tx = db.transaction("openedItems", "readwrite");
     const store = tx.objectStore("openedItems");
+
+    // When offline, do NOT add new uncached items or evict existing photo-cached items
+    if (!isOnline) {
+      const existing = (await idbRequest(store.get(key))) as OpenedItemRecord | undefined;
+      if (existing) {
+        store.put({ ...existing, item, openedAt: now });
+        await txDone(tx);
+      }
+      return;
+    }
 
     const record: OpenedItemRecord = {
       key,
@@ -784,4 +795,64 @@ function notifyServiceWorkerOpenedItem(
       .then((reg) => sendMessage(reg.active))
       .catch(() => {});
   }
+}
+
+/**
+ * Returns the Set of public item IDs that currently have stored offline photos
+ * in IndexedDB (strictly capped to the 10 saved openedItems).
+ */
+export async function getSavedPublicPhotoIds(): Promise<Set<string>> {
+  const result = new Set<string>();
+  if (!isIndexedDBAvailable()) return result;
+  try {
+    const opened = await getOpenedItems("public");
+    if (opened.length === 0) return result;
+    const db = await openOfflineDb();
+    const tx = db.transaction("itemPhotos", "readonly");
+    const allPhotos = (await idbRequest(tx.objectStore("itemPhotos").getAll())) as StoredPhotoRecord[];
+    const photoItemIds = new Set(
+      allPhotos
+        .filter((p) => p.buffer && p.buffer.byteLength > 0)
+        .map((p) => p.itemId)
+    );
+    for (const rec of opened) {
+      if (photoItemIds.has(rec.id)) {
+        result.add(rec.id);
+      }
+    }
+  } catch {}
+  return result;
+}
+
+/**
+ * Pre-warms up to 10 latest public items with their photos if fewer than 10
+ * items are currently saved offline and the device is online.
+ */
+export async function ensureInitialTop10Cached(
+  items: PublicInventoryItem[]
+): Promise<void> {
+  if (
+    !isIndexedDBAvailable() ||
+    (typeof navigator !== "undefined" && !navigator.onLine) ||
+    items.length === 0
+  ) {
+    return;
+  }
+  try {
+    const existing = await getOpenedItems("public");
+    if (existing.length >= MAX_OPENED_ITEMS) return;
+
+    const existingIds = new Set(existing.map((r) => r.id));
+    const needed = MAX_OPENED_ITEMS - existing.length;
+    const candidates = items
+      .filter((item) => !existingIds.has(item.id))
+      .slice(0, needed);
+
+    // Process in small batches of 2 so we don't congest the network
+    for (let i = 0; i < candidates.length; i += 2) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      const batch = candidates.slice(i, i + 2);
+      await Promise.all(batch.map((item) => recordOpenedItem("public", item)));
+    }
+  } catch {}
 }

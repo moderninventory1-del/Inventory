@@ -2,7 +2,7 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
-const CACHE_VERSION = "modern-electronics-v7";
+const CACHE_VERSION = "modern-electronics-v8";
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -24,7 +24,7 @@ const NETWORK_TIMEOUT_MS = 3500;
 
 const PRECACHE_ASSETS = [
   "/",
-  "/offline/item",
+  "/item-view",
   "/offline/admin-item",
   "/manifest.webmanifest",
   "/manifest-admin.webmanifest",
@@ -114,21 +114,46 @@ async function putOpenedPage(cacheKeyUrl, response) {
   } catch {}
 }
 
-// 1. Install: Pre-cache app shell, offline item shells, icons, and manifests
+// 1. Install: Pre-cache app shell, /item-view, static chunks, icons, and manifests
 self.addEventListener("install", (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(STATIC_CACHE).then(async (cache) => {
+      const chunkUrls = new Set();
+
       await Promise.allSettled(
         PRECACHE_ASSETS.map(async (assetUrl) => {
           try {
             const res = await fetch(assetUrl, { cache: "reload" });
             if (res && res.ok && !res.redirected) {
+              if (assetUrl === "/" || assetUrl === "/item-view") {
+                try {
+                  const html = await res.clone().text();
+                  const matches = html.match(/\/_next\/static\/[^"'\s)<>]+/g);
+                  if (matches) {
+                    for (const m of matches) chunkUrls.add(m);
+                  }
+                } catch {}
+              }
               await cache.put(assetUrl, res);
             }
           } catch (err) {
             console.warn("[SW] Precache skipped for:", assetUrl, err);
           }
+        })
+      );
+
+      // Pre-cache all JS/CSS chunks referenced by / and /item-view so /item-view works offline immediately
+      await Promise.allSettled(
+        Array.from(chunkUrls).map(async (chunkUrl) => {
+          try {
+            const existing = await cache.match(chunkUrl);
+            if (existing) return;
+            const res = await fetch(chunkUrl);
+            if (res && res.ok) {
+              await cache.put(chunkUrl, res);
+            }
+          } catch {}
         })
       );
     })
@@ -328,6 +353,7 @@ self.addEventListener("fetch", (event) => {
               putOpenedPage(rscKey, networkResponse.clone());
             } else if (
               url.pathname === "/" ||
+              url.pathname === "/item-view" ||
               url.pathname === "/admin" ||
               url.pathname === "/admin/inventory"
             ) {
@@ -371,9 +397,9 @@ self.addEventListener("fetch", (event) => {
               putOpenedPage(pageKey, networkResponse.clone());
             } else if (
               url.pathname === "/" ||
+              url.pathname === "/item-view" ||
               url.pathname === "/admin" ||
               url.pathname === "/admin/inventory" ||
-              url.pathname === "/offline/item" ||
               url.pathname === "/offline/admin-item"
             ) {
               caches
@@ -396,10 +422,13 @@ self.addEventListener("fetch", (event) => {
             (await caches.match(request));
           if (exactStatic) return exactStatic;
 
-          // 3. Dedicated static shells for dynamic item detail routes
+          // 3. Dedicated static route for dynamic item detail routes
           if (isPublicItemRoute(url.pathname)) {
-            const itemShell = await caches.match("/offline/item");
-            if (itemShell) return itemShell;
+            const itemId = url.pathname.slice("/item/".length);
+            return Response.redirect(
+              new URL(`/item-view?id=${encodeURIComponent(itemId)}`, url.origin),
+              302
+            );
           }
 
           if (isAdminItemRoute(url.pathname)) {
