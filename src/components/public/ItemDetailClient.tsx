@@ -21,11 +21,11 @@ import {
   Layers,
   ExternalLink,
   WifiOff,
+  HardDrive,
 } from "lucide-react";
 import ItemPhotoGallery from "@/components/public/ItemPhotoGallery";
 import ShareButtons from "@/components/public/ShareButtons";
 import BackButton from "@/components/shared/BackButton";
-import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 import ItemDetailLoading from "@/app/(public)/item/[id]/loading";
 import {
   getOpenedItemById,
@@ -85,6 +85,7 @@ export default function ItemDetailClient({
 
   const [item, setItem] = useState<PublicInventoryItem | null>(initialItem);
   const [isLoading, setIsLoading] = useState(!initialItem);
+  const [savedOffline, setSavedOffline] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,14 +140,27 @@ export default function ItemDetailClient({
   // Persist into Last 10 Opened Items + download front/back photos into IndexedDB (only when online!)
   useEffect(() => {
     if (!item) return;
+    let active = true;
 
     if (isOnline) {
-      void recordOpenedItem("public", item);
+      recordOpenedItem("public", item).then(() => {
+        if (active) setSavedOffline(true);
+      });
+    } else {
+      getOpenedItemById("public", item.id).then((existing) => {
+        if (active && existing) {
+          setSavedOffline(true);
+        }
+      });
     }
 
     if (typeof document !== "undefined") {
       document.title = `${item.brand.name} ${item.modelNumber} — ${item.category} | Modern Electronics`;
     }
+
+    return () => {
+      active = false;
+    };
   }, [item, isOnline]);
 
   if (isLoading && !item) {
@@ -264,7 +278,15 @@ export default function ItemDetailClient({
                 </span>
 
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  <ConnectionStatusPill scope="public" size="sm" />
+                  {savedOffline && (
+                    <span
+                      className="offline-saved-pill"
+                      title="Saved in offline database (Last 10 opened parts & photos)"
+                    >
+                      <HardDrive size={11} />
+                      <span>Saved Offline</span>
+                    </span>
+                  )}
 
                   <div className="stock-pill">
                     <span className="stock-pulse-dot" />
@@ -491,7 +513,10 @@ export default function ItemDetailClient({
         /* Hero Card */
         .public-hero-card {
           padding: 24px;
-          border-radius: 26px;
+          border-radius: 20px;
+          background: var(--color-bg-card);
+          border: 1px solid var(--color-border);
+          box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
         }
         .hero-status-row {
           display: flex;
@@ -506,31 +531,39 @@ export default function ItemDetailClient({
           align-items: center;
           gap: 5px;
           font-size: 12px;
-          font-weight: 750;
-          padding: 5px 13px;
-          border-radius: 999px;
+          font-weight: 700;
+          padding: 4px 12px;
+          border-radius: 100px;
+        }
+        .offline-saved-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 11px;
+          font-weight: 700;
+          color: var(--color-accent);
+          background: rgba(0, 113, 227, 0.08);
+          border: 1px solid rgba(0, 113, 227, 0.18);
+          padding: 3px 9px;
+          border-radius: 100px;
         }
         .stock-pill {
           display: inline-flex;
           align-items: center;
           gap: 6px;
           font-size: 12px;
-          font-weight: 700;
-          color: #065f46;
-          background: linear-gradient(145deg, #f0fdf4 0%, #d1fae5 100%);
-          border: 1px solid rgba(255, 255, 255, 0.88);
-          box-shadow:
-            3px 4px 9px rgba(16, 185, 129, 0.14),
-            -2px -2px 6px rgba(255, 255, 255, 0.9),
-            inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.9);
-          padding: 4px 11px;
-          border-radius: 999px;
+          font-weight: 600;
+          color: #28a745;
+          background: rgba(40, 167, 69, 0.08);
+          border: 1px solid rgba(40, 167, 69, 0.2);
+          padding: 3px 10px;
+          border-radius: 100px;
         }
         .stock-pulse-dot {
           width: 6px;
           height: 6px;
           border-radius: 50%;
-          background: #10b981;
+          background: #28a745;
           display: inline-block;
           animation: pulse 2s infinite;
         }
@@ -541,21 +574,21 @@ export default function ItemDetailClient({
         }
         .hero-brand-name {
           font-size: clamp(28px, 4.5vw, 38px);
-          font-weight: 850;
+          font-weight: 800;
           letter-spacing: -0.035em;
           color: var(--color-text-primary);
           line-height: 1.1;
-          margin: 0 0 14px 0;
+          margin: 0 0 12px 0;
         }
         .model-number-display {
           display: inline-flex;
           align-items: center;
           gap: 10px;
-          background: var(--clay-inset-surface);
-          border: 1px solid rgba(255, 255, 255, 0.82);
-          padding: 9px 16px;
-          border-radius: 16px;
-          box-shadow: var(--shadow-clay-inset);
+          background: var(--color-bg-surface);
+          border: 1.5px solid var(--color-border);
+          padding: 8px 16px;
+          border-radius: 12px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
         }
         .model-tag-label {
           font-size: 11px;
@@ -686,17 +719,13 @@ export default function ItemDetailClient({
           white-space: pre-wrap;
         }
 
-        /* Contact Card (Claymorphism Pastel Blue Accent Card) */
+        /* Contact Card */
         .public-contact-card {
           padding: 24px;
-          border-radius: 26px;
-          background: linear-gradient(145deg, #f3f8ff 0%, #e1edff 100%);
-          border: 1.5px solid rgba(255, 255, 255, 0.92);
-          box-shadow:
-            10px 14px 26px rgba(37, 99, 235, 0.14),
-            -6px -6px 16px rgba(255, 255, 255, 0.92),
-            inset 3px 3px 6px rgba(255, 255, 255, 0.95),
-            inset -3px -3px 8px rgba(37, 99, 235, 0.1);
+          border-radius: 20px;
+          background: linear-gradient(135deg, rgba(0, 113, 227, 0.06) 0%, rgba(0, 113, 227, 0.01) 100%);
+          border: 1px solid rgba(0, 113, 227, 0.2);
+          box-shadow: 0 4px 20px rgba(0, 113, 227, 0.05);
         }
         .contact-card-badge {
           display: inline-flex;
@@ -752,11 +781,11 @@ export default function ItemDetailClient({
           display: flex;
           align-items: center;
           gap: 12px;
-          background: var(--clay-surface);
-          border: 1.5px solid rgba(255, 255, 255, 0.9);
-          padding: 15px 17px;
-          border-radius: 22px;
-          box-shadow: var(--shadow-card);
+          background: var(--color-bg-card);
+          border: 1px solid var(--color-border);
+          padding: 14px 16px;
+          border-radius: 16px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
         }
         .trust-item h4 {
           font-size: 13px;

@@ -19,6 +19,7 @@ import {
   ChevronRight,
   ShieldCheck,
   WifiOff,
+  HardDrive,
 } from "lucide-react";
 import ItemPhotoGallery from "@/components/public/ItemPhotoGallery";
 import AdminItemDetailHeader from "@/components/admin/AdminItemDetailHeader";
@@ -26,7 +27,6 @@ import AdminWhatsAppShare from "@/components/admin/AdminWhatsAppShare";
 import NotSureToggleButton from "@/components/admin/NotSureToggleButton";
 import AdminRestoreBanner from "@/components/admin/AdminRestoreBanner";
 import BackButton from "@/components/shared/BackButton";
-import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 import {
   getAdminItemById,
   getOpenedItemById,
@@ -85,6 +85,7 @@ export default function AdminItemDetailClient({
 
   const [item, setItem] = useState<InventoryItem | null>(initialItem);
   const [isLoading, setIsLoading] = useState(!initialItem);
+  const [savedOffline, setSavedOffline] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -133,14 +134,25 @@ export default function AdminItemDetailClient({
 
   useEffect(() => {
     if (!item) return;
+    let active = true;
 
     if (isOnline) {
-      void recordOpenedItem("admin", item);
+      recordOpenedItem("admin", item).then(() => {
+        if (active) setSavedOffline(true);
+      });
+    } else {
+      getOpenedItemById("admin", item.id).then((existing) => {
+        if (active && existing) setSavedOffline(true);
+      });
     }
 
     if (typeof document !== "undefined") {
       document.title = `${item.brand.name} ${item.modelNumber} | Admin Details`;
     }
+
+    return () => {
+      active = false;
+    };
   }, [item, isOnline]);
 
   if (isLoading && !item) {
@@ -268,7 +280,12 @@ export default function AdminItemDetailClient({
                     <ShieldCheck size={12} />
                     <span>Admin Verified</span>
                   </span>
-                  <ConnectionStatusPill scope="admin" size="sm" />
+                  {savedOffline && (
+                    <span className="offline-saved-admin-badge">
+                      <HardDrive size={11} />
+                      <span>Saved Offline</span>
+                    </span>
+                  )}
                 </div>
                 <h1 className="item-title">{item.brand.name}</h1>
                 <div className="model-pill">

@@ -68,14 +68,12 @@ export default function RootLayout({
             position="top-right"
             toastOptions={{
               style: {
-                background: "linear-gradient(145deg, #ffffff 0%, #f1f5fc 100%)",
+                background: "var(--color-bg-card)",
                 color: "var(--color-text-primary)",
-                border: "1.5px solid rgba(255, 255, 255, 0.9)",
-                borderRadius: "20px",
-                fontSize: "13.5px",
-                fontWeight: 600,
-                boxShadow:
-                  "8px 10px 22px rgba(148, 163, 184, 0.28), -4px -4px 12px rgba(255, 255, 255, 0.92), inset 2px 2px 5px rgba(255, 255, 255, 0.95)",
+                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-md)",
+                fontSize: "14px",
+                boxShadow: "0 4px 20px rgba(0, 0, 0, 0.08)",
               },
               success: {
                 iconTheme: {

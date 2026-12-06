@@ -26,6 +26,7 @@ const PRECACHE_ASSETS = [
   "/",
   "/item-view",
   "/offline/admin-item",
+  "/offline/admin-inventory",
   "/manifest.webmanifest",
   "/manifest-admin.webmanifest",
   "/icon.svg",
@@ -213,7 +214,7 @@ self.addEventListener("message", (event) => {
                     for (const m of matches) chunkUrls.add(m);
                   }
                 } catch {}
-                await cache.put(routeUrl, res);
+                await cache.put(`${self.location.origin}${routeUrl}`, res);
               }
             } catch {}
           })
@@ -495,6 +496,20 @@ self.addEventListener("fetch", (event) => {
 
           const netRes = await networkPromise;
           if (netRes) return netRes;
+          if (url.pathname === "/admin/inventory") {
+            return (
+              (await caches.match("/offline/admin-inventory")) ||
+              (await caches.match("/admin")) ||
+              Response.error()
+            );
+          }
+          if (url.pathname === "/admin/item-view") {
+            return (
+              (await caches.match("/offline/admin-item")) ||
+              (await caches.match("/admin")) ||
+              Response.error()
+            );
+          }
           return (
             (await caches.match(url.pathname.startsWith("/admin") ? "/admin" : "/")) ||
             Response.error()

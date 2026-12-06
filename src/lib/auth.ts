@@ -25,13 +25,19 @@ declare module "next-auth/jwt" {
   }
 }
 
+const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
+
 export const authOptions: NextAuthOptions = {
   secret:
     process.env.NEXTAUTH_SECRET ||
     "54008bb1376ff404578b5d391f5acd6a86265ae28b70e2b16d0e186b8576e229",
   session: {
     strategy: "jwt",
-    maxAge: 24 * 60 * 60, // 24 hours
+    maxAge: ONE_YEAR_SECONDS, // 1 year
+    updateAge: 24 * 60 * 60, // refresh JWT daily on active use
+  },
+  jwt: {
+    maxAge: ONE_YEAR_SECONDS,
   },
   pages: {
     signIn: "/login",
@@ -47,6 +53,7 @@ export const authOptions: NextAuthOptions = {
         httpOnly: true,
         sameSite: "lax",
         path: "/",
+        maxAge: ONE_YEAR_SECONDS,
         secure:
           process.env.NODE_ENV === "production" &&
           (process.env.NEXTAUTH_URL?.startsWith("https://") || Boolean(process.env.VERCEL)),

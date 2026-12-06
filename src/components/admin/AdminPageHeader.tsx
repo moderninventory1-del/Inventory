@@ -3,12 +3,13 @@
 // Interactive admin inventory header with slide-up collapse and sticky docked search bar
 
 import { useState, useCallback, useRef, useEffect } from "react";
+import { WifiOff, RefreshCw, HardDrive, CheckCircle2 } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
-import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
-import { getAdminSyncMeta } from "@/lib/offline-db";
+import { getAdminSyncMeta, getOpenedItems } from "@/lib/offline-db";
+import RecentOfflineModal from "@/components/shared/RecentOfflineModal";
 
 interface AdminPageHeaderProps {
   totalCount?: number;
@@ -24,25 +25,36 @@ export default function AdminPageHeader({
   boxes,
 }: AdminPageHeaderProps) {
   const { filters, totalCount, isFiltering } = useInventoryFilter();
-  const { adminSyncVersion } = useOfflineSync();
+  const {
+    isOnline,
+    isSyncingAdmin,
+    adminItemCount,
+    adminSyncVersion,
+    syncAdminNow,
+  } = useOfflineSync();
 
   const [brands, setBrands] = useState(initialBrands);
   const [categories, setCategories] = useState(initialCategories);
+  const [openedCount, setOpenedCount] = useState(0);
+  const [showRecentModal, setShowRecentModal] = useState(false);
 
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
-    getAdminSyncMeta().then((meta) => {
-      if (!active) return;
-      if (meta?.brands && meta.brands.length > 0) {
-        setBrands(meta.brands);
+    Promise.all([getAdminSyncMeta(), getOpenedItems("admin")]).then(
+      ([meta, opened]) => {
+        if (!active) return;
+        if (meta?.brands && meta.brands.length > 0) {
+          setBrands(meta.brands);
+        }
+        if (meta?.categories && meta.categories.length > 0) {
+          setCategories(meta.categories);
+        }
+        setOpenedCount(opened.length);
       }
-      if (meta?.categories && meta.categories.length > 0) {
-        setCategories(meta.categories);
-      }
-    });
+    );
     return () => {
       active = false;
     };
@@ -133,7 +145,80 @@ export default function AdminPageHeader({
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <ConnectionStatusPill scope="admin" size="md" interactive />
+            <button
+              type="button"
+              onClick={() => setShowRecentModal(true)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                padding: "6px 11px",
+                borderRadius: "100px",
+                fontSize: "12px",
+                fontWeight: 600,
+                color: "var(--color-text-secondary)",
+                background: "var(--color-bg-card)",
+                border: "1px solid var(--color-border)",
+                cursor: "pointer",
+              }}
+              title="View last 10 opened items & photos stored offline"
+            >
+              <HardDrive size={12} />
+              <span>Saved ({openedCount}/10)</span>
+            </button>
+
+            {!isOnline ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "6px 11px",
+                  borderRadius: "100px",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                  color: "#b45309",
+                  background: "rgba(245, 158, 11, 0.12)",
+                  border: "1px solid rgba(245, 158, 11, 0.3)",
+                }}
+              >
+                <WifiOff size={12} />
+                <span>Offline DB{adminItemCount > 0 ? ` (${adminItemCount})` : ""}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void syncAdminNow(true)}
+                disabled={isSyncingAdmin}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                  padding: "6px 11px",
+                  borderRadius: "100px",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  color: isSyncingAdmin ? "var(--color-accent)" : "var(--color-text-secondary)",
+                  background: "var(--color-bg-card)",
+                  border: "1px solid var(--color-border)",
+                  cursor: "pointer",
+                }}
+                title="Sync offline admin database from server"
+              >
+                {isSyncingAdmin ? (
+                  <RefreshCw size={12} className="animate-spin" />
+                ) : (
+                  <CheckCircle2 size={12} color="#059669" />
+                )}
+                <span>
+                  {isSyncingAdmin
+                    ? "Syncing…"
+                    : adminItemCount > 0
+                    ? `${adminItemCount} Offline Ready`
+                    : "Sync DB"}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -166,6 +251,12 @@ export default function AdminPageHeader({
         )}
       </div>
 
+      <RecentOfflineModal
+        isOpen={showRecentModal}
+        onClose={() => setShowRecentModal(false)}
+        scope="admin"
+      />
+
       <style>{`
         .admin-hero-header {
           max-height: 120px;
@@ -189,14 +280,20 @@ export default function AdminPageHeader({
 
         .sticky-search-container {
           position: sticky;
-          top: 8px;
+          top: 0;
           z-index: 35;
-          margin-bottom: 18px;
+          background: rgba(251, 251, 253, 0.94);
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          padding-top: 6px;
+          padding-bottom: 12px;
+          margin-bottom: 16px;
           transition: all 240ms cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         .sticky-search-container.search-docked {
-          top: 8px;
+          padding-top: 10px;
+          padding-bottom: 12px;
         }
       `}</style>
     </div>

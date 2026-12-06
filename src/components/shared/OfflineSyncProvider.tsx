@@ -67,7 +67,7 @@ function getOnlineSnapshot(): boolean {
 export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { status: sessionStatus } = useSession();
+  const { status: sessionStatus, update: updateSession } = useSession();
   const isAdminRoute = pathname?.startsWith("/admin") ?? false;
 
   const isOnline = useSyncExternalStore(
@@ -193,12 +193,34 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     setAdminSyncVersion((v) => v + 1);
   }, [refreshLocalCounts]);
 
-  // Online auth guard for /admin* routes opened instantaneously from cache
+  // Verified online auth guard for /admin* routes (never trust stale offline sessionStatus)
   useEffect(() => {
-    if (isAdminRoute && isOnline && sessionStatus === "unauthenticated") {
-      router.replace("/login");
-    }
-  }, [isAdminRoute, isOnline, sessionStatus, router]);
+    if (!isAdminRoute || !isOnline || sessionStatus !== "unauthenticated") return;
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const res = await fetch("/api/auth/session", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        if (cancelled || !navigator.onLine || !res.ok) return;
+        const data = (await res.json()) as { user?: { role?: string } } | null;
+        if (cancelled || !navigator.onLine) return;
+        if (data?.user) {
+          await updateSession();
+        } else {
+          router.replace("/login");
+        }
+      } catch {
+        // Transitional reconnect error — keep current cached session
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminRoute, isOnline, sessionStatus, router, updateSession]);
 
   // Initial DB setup, read local stats immediately, and defer background sync until after first paint
   useEffect(() => {
@@ -214,6 +236,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
           void syncPublicNow();
           if (isAdminRoute) {
             void syncAdminNow();
+            router.prefetch("/admin/inventory");
             router.prefetch("/admin/item-view");
             router.prefetch("/admin/item-edit");
             if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
@@ -238,10 +261,23 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
+    const precacheAdminRoutes = () => {
+      if (!navigator.onLine || !window.location.pathname.startsWith("/admin")) return;
+      if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+        try {
+          navigator.serviceWorker.controller.postMessage({
+            type: "PRECACHE_ADMIN_ROUTES",
+            urls: ["/admin", "/admin/inventory", "/admin/item-view", "/admin/item-edit"],
+          });
+        } catch {}
+      }
+    };
+
     const handleOnline = () => {
       void syncPublicNow();
       if (window.location.pathname.startsWith("/admin")) {
         void syncAdminNow();
+        precacheAdminRoutes();
       }
     };
 
@@ -263,10 +299,16 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
 
     window.addEventListener("online", handleOnline);
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("controllerchange", precacheAdminRoutes);
+    }
 
     return () => {
       window.removeEventListener("online", handleOnline);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("controllerchange", precacheAdminRoutes);
+      }
     };
   }, [syncAdminNow, syncPublicNow]);
 

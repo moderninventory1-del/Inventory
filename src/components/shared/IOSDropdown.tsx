@@ -282,7 +282,7 @@ export default function IOSDropdown({
 
   return (
     <div ref={containerRef} style={{ position: "relative", display: "inline-block" }}>
-      {/* ── Trigger Pill Button (Claymorphism) ── */}
+      {/* ── Trigger Pill Button ── */}
       <button
         type="button"
         onMouseDown={(e) => e.preventDefault()}
@@ -294,24 +294,24 @@ export default function IOSDropdown({
           display: "inline-flex",
           alignItems: "center",
           gap: "7px",
-          padding: "8px 15px",
-          borderRadius: "999px",
+          padding: "7px 14px",
+          borderRadius: "100px",
           fontSize: "12.5px",
-          fontWeight: isSelected ? 750 : 650,
+          fontWeight: isSelected ? 700 : 600,
           cursor: "pointer",
           border: isSelected
-            ? "1.5px solid rgba(255, 255, 255, 0.9)"
-            : "1px solid rgba(255, 255, 255, 0.88)",
+            ? "1.5px solid var(--color-accent)"
+            : "1px solid var(--color-border)",
           background: isSelected
-            ? "linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%)"
-            : "linear-gradient(145deg, #ffffff 0%, #eef3fb 100%)",
+            ? "rgba(0, 113, 227, 0.08)"
+            : "var(--color-bg-card)",
           color: isSelected
-            ? "#1d4ed8"
+            ? "var(--color-accent)"
             : "var(--color-text-secondary)",
           boxShadow: isSelected
-            ? "5px 6px 14px rgba(37, 99, 235, 0.2), -3px -3px 8px rgba(255, 255, 255, 0.92), inset 2px 2px 4px rgba(255, 255, 255, 0.95), inset -2px -2px 5px rgba(37, 99, 235, 0.14)"
-            : "4px 5px 11px rgba(148, 163, 184, 0.22), -3px -3px 8px rgba(255, 255, 255, 0.92), inset 1.5px 1.5px 4px rgba(255, 255, 255, 0.92), inset -1.5px -1.5px 4px rgba(148, 163, 184, 0.14)",
-          transition: "all 160ms cubic-bezier(0.16, 1, 0.3, 1)",
+            ? "0 2px 8px rgba(0, 113, 227, 0.15)"
+            : "0 1px 2px rgba(0, 0, 0, 0.03)",
+          transition: "all 150ms cubic-bezier(0.16, 1, 0.3, 1)",
           userSelect: "none",
           whiteSpace: "nowrap",
         }}
@@ -352,12 +352,11 @@ export default function IOSDropdown({
             minWidth: `${popoverCoords.minWidth}px`,
             maxWidth: "calc(100vw - 32px)",
             width: "max-content",
-            background: "linear-gradient(145deg, #ffffff 0%, #f1f5fc 100%)",
-            borderRadius: "22px",
-            border: "1.5px solid rgba(255, 255, 255, 0.92)",
-            boxShadow:
-              "0 20px 44px rgba(15, 23, 42, 0.16), inset 3px 3px 6px rgba(255, 255, 255, 0.95), inset -3px -3px 8px rgba(148, 163, 184, 0.16)",
-            padding: "8px",
+            background: "#ffffff",
+            borderRadius: "var(--radius-md)",
+            border: "1px solid var(--color-border)",
+            boxShadow: "0 12px 36px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.04)",
+            padding: "6px",
             animation: "ios-popover-in 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards",
             transformOrigin:
               popoverCoords.placement === "top"
@@ -544,13 +543,11 @@ export default function IOSDropdown({
                 width: "100%",
                 maxWidth: "520px",
                 margin: "0 auto",
-                background: "linear-gradient(160deg, #ffffff 0%, #eef3fb 100%)",
-                borderTop: "1.5px solid rgba(255, 255, 255, 0.94)",
-                borderTopLeftRadius: "30px",
-                borderTopRightRadius: "30px",
+                background: "#ffffff",
+                borderTopLeftRadius: "22px",
+                borderTopRightRadius: "22px",
                 padding: "16px 20px calc(24px + env(safe-area-inset-bottom, 16px))",
-                boxShadow:
-                  "0 -14px 40px rgba(15, 23, 42, 0.18), inset 0 4px 8px rgba(255, 255, 255, 0.96)",
+                boxShadow: "0 -8px 36px rgba(0, 0, 0, 0.16)",
                 display: "flex",
                 flexDirection: "column",
                 gap: "12px",

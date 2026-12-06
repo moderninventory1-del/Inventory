@@ -12,7 +12,6 @@ import {
   LogOut,
 } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
-import ConnectionStatusPill from "@/components/shared/ConnectionStatusPill";
 import { clearAdminOfflineDatabase } from "@/lib/offline-db";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
@@ -33,13 +32,11 @@ export default function AdminSidebar() {
   const sidebarContent = (
     <aside
       style={{
-        width: "248px",
+        width: "240px",
         height: "100%",
         maxHeight: "100dvh",
-        background: "linear-gradient(160deg, #f8faff 0%, #e9eff9 100%)",
-        borderRight: "1.5px solid rgba(255, 255, 255, 0.88)",
-        boxShadow:
-          "8px 0 24px rgba(148, 163, 184, 0.16), inset -3px 0 8px rgba(148, 163, 184, 0.08)",
+        background: "var(--color-bg-secondary)",
+        borderRight: "1px solid var(--color-border)",
         display: "flex",
         flexDirection: "column",
         flexShrink: 0,
@@ -119,25 +116,28 @@ export default function AdminSidebar() {
             <Link
               key={href}
               href={href}
+              onClick={(e) => {
+                if (
+                  (href === "/admin/inventory" || href === "/admin") &&
+                  typeof navigator !== "undefined" &&
+                  !navigator.onLine
+                ) {
+                  e.preventDefault();
+                  window.location.assign(href);
+                }
+              }}
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: "10px",
-                padding: "10px 14px",
-                borderRadius: "14px",
+                padding: "9px 12px",
+                borderRadius: "var(--radius-sm)",
                 textDecoration: "none",
                 fontSize: "14px",
-                fontWeight: active ? 750 : 600,
+                fontWeight: active ? 700 : 500,
                 color: active ? "var(--color-accent-text)" : "var(--color-text-secondary)",
-                background: active
-                  ? "linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%)"
-                  : "transparent",
-                border: active
-                  ? "1px solid rgba(255, 255, 255, 0.9)"
-                  : "1px solid transparent",
-                boxShadow: active
-                  ? "4px 5px 12px rgba(37, 99, 235, 0.16), -2px -2px 6px rgba(255, 255, 255, 0.9), inset 1.5px 1.5px 3px rgba(255, 255, 255, 0.95)"
-                  : "none",
+                background: active ? "var(--color-accent-glow)" : "transparent",
+                border: active ? "1px solid rgba(0, 113, 227, 0.15)" : "1px solid transparent",
                 transition: "all var(--transition-fast)",
               }}
             >
@@ -148,19 +148,8 @@ export default function AdminSidebar() {
         })}
       </nav>
 
-      {/* Status & Sign out */}
-      <div
-        style={{
-          padding: "12px",
-          borderTop: "1px solid rgba(148, 163, 184, 0.18)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "10px",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "center" }}>
-          <ConnectionStatusPill scope="admin" size="sm" interactive />
-        </div>
+      {/* Sign out */}
+      <div style={{ padding: "12px", borderTop: "1px solid var(--color-border)" }}>
         <button
           onClick={async () => {
             await clearAdminOfflineDatabase();

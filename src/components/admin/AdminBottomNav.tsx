@@ -54,12 +54,11 @@ export default function AdminBottomNav() {
           left: 0,
           right: 0,
           zIndex: 50,
-          background: "linear-gradient(180deg, rgba(250, 252, 255, 0.94) 0%, rgba(235, 241, 251, 0.96) 100%)",
+          background: "rgba(255, 255, 255, 0.88)",
           backdropFilter: "blur(20px)",
           WebkitBackdropFilter: "blur(20px)",
-          borderTop: "1.5px solid rgba(255, 255, 255, 0.9)",
-          boxShadow:
-            "0 -10px 28px rgba(148, 163, 184, 0.22), inset 0 2px 5px rgba(255, 255, 255, 0.95)",
+          borderTop: "1px solid rgba(0, 0, 0, 0.08)",
+          boxShadow: "0 -4px 20px rgba(0, 0, 0, 0.04)",
           paddingTop: "6px",
           paddingBottom: "calc(6px + env(safe-area-inset-bottom, 8px))",
           paddingLeft: "12px",
@@ -109,6 +108,24 @@ export default function AdminBottomNav() {
         {/* 2. Inventory Tab */}
         <Link
           href="/admin/inventory"
+          onClick={(e) => {
+            if (typeof navigator !== "undefined" && !navigator.onLine && "caches" in window) {
+              e.preventDefault();
+              caches
+                .match(`${window.location.origin}/admin/inventory?__rsc=1`)
+                .then((hit) => {
+                  if (hit) {
+                    window.history.pushState({}, "", "/admin/inventory");
+                    window.location.reload();
+                  } else {
+                    window.location.assign("/admin/inventory");
+                  }
+                })
+                .catch(() => {
+                  window.location.assign("/admin/inventory");
+                });
+            }
+          }}
           className="admin-bottom-nav-item"
           style={{
             display: "flex",
