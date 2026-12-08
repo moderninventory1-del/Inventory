@@ -26,7 +26,7 @@ export default function AdminRestoreBanner({
   frontImage,
 }: AdminRestoreBannerProps) {
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
-  const { isOnline } = useOfflineSync();
+  const { isAdminOfflineLike } = useOfflineSync();
 
   return (
     <>
@@ -102,7 +102,7 @@ export default function AdminRestoreBanner({
 
         <Link
           href={
-            isOnline
+            !isAdminOfflineLike
               ? `/admin/inventory/${id}/edit?restore=true`
               : `/admin/item-edit?id=${encodeURIComponent(id)}&restore=true`
           }

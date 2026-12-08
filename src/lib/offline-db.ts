@@ -1145,7 +1145,7 @@ export async function getOfflineThumbnailObjectUrl(itemId: string): Promise<{
   }
 }
 
-// ─── Admin Offline Activities & Outbox Queue (Latest 50) ─────────────────────
+// ─── Admin Offline Activities & Outbox Queue (Unlimited Pending Queue) ─────────
 
 export async function enqueueOfflineActivity(
   entry: Omit<OfflineActivityRecord, "id" | "status" | "createdAt" | "syncedAt">
@@ -1165,18 +1165,6 @@ export async function enqueueOfflineActivity(
     const store = tx.objectStore("offlineActivities");
     store.put(record);
 
-    // Prune oldest synced entries beyond MAX_OFFLINE_ACTIVITIES (50), preserving pending/syncing
-    const all = (await idbRequest(store.getAll())) as OfflineActivityRecord[];
-    if (all.length > MAX_OFFLINE_ACTIVITIES) {
-      const sorted = [...all].sort((a, b) => b.createdAt - a.createdAt);
-      const excess = sorted.slice(MAX_OFFLINE_ACTIVITIES);
-      for (const old of excess) {
-        if (old.status === "synced") {
-          store.delete(old.id);
-        }
-      }
-    }
-
     await txDone(tx);
     return record;
   } catch {
@@ -1185,7 +1173,7 @@ export async function enqueueOfflineActivity(
 }
 
 export async function getOfflineActivities(
-  limit = MAX_OFFLINE_ACTIVITIES
+  limit?: number
 ): Promise<OfflineActivityRecord[]> {
   if (!isIndexedDBAvailable()) return [];
   try {
@@ -1194,7 +1182,10 @@ export async function getOfflineActivities(
     const all = (await idbRequest(
       tx.objectStore("offlineActivities").getAll()
     )) as OfflineActivityRecord[];
-    return all.sort((a, b) => b.createdAt - a.createdAt).slice(0, limit);
+    const pendingList = all
+      .filter((a) => a.status !== "synced")
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return typeof limit === "number" ? pendingList.slice(0, limit) : pendingList;
   } catch {
     return [];
   }
@@ -1228,12 +1219,17 @@ export async function updateOfflineActivityStatus(
     const store = tx.objectStore("offlineActivities");
     const existing = (await idbRequest(store.get(id))) as OfflineActivityRecord | undefined;
     if (existing) {
-      store.put({
-        ...existing,
-        status,
-        ...(extra?.errorMessage !== undefined ? { errorMessage: extra.errorMessage } : {}),
-        ...(extra?.syncedAt !== undefined ? { syncedAt: extra.syncedAt } : {}),
-      });
+      if (status === "synced") {
+        // Remove completed tasks so only pending/processing/failed tasks remain
+        store.delete(id);
+      } else {
+        store.put({
+          ...existing,
+          status,
+          ...(extra?.errorMessage !== undefined ? { errorMessage: extra.errorMessage } : {}),
+          ...(extra?.syncedAt !== undefined ? { syncedAt: extra.syncedAt } : {}),
+        });
+      }
     }
     await txDone(tx);
   } catch {}

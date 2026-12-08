@@ -140,7 +140,10 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     setIsSyncingAdmin(true);
     try {
       // Replay any queued offline mutations before pulling fresh server DB
-      const replayed = await processAdminOfflineQueue();
+      const replayed = await processAdminOfflineQueue(() => {
+        setAdminActivityVersion((v) => v + 1);
+        void refreshLocalCounts();
+      });
 
       const result = await syncAdminDatabase(forceFull);
       setAdminItemCount(result.itemCount);

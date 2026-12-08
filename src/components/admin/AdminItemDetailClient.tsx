@@ -76,7 +76,7 @@ export default function AdminItemDetailClient({
   const params = useParams();
   const searchParams = useSearchParams();
   const searchId = searchParams?.get("id");
-  const { isOnline } = useOfflineSync();
+  const { isOnline, isAdminOfflineLike } = useOfflineSync();
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
@@ -97,16 +97,22 @@ export default function AdminItemDetailClient({
         return;
       }
 
+      let foundLocal = Boolean(initialItem);
       if (!initialItem) {
         const fromOpened = await getOpenedItemById("admin", targetId);
         const fromCatalog = fromOpened || (await getAdminItemById(targetId));
         if (!cancelled && fromCatalog) {
+          foundLocal = true;
           setItem(fromCatalog as InventoryItem);
           setIsLoading(false);
         }
       }
 
-      if (!initialItem && (typeof navigator === "undefined" || navigator.onLine)) {
+      if (
+        !initialItem &&
+        !(foundLocal && isAdminOfflineLike) &&
+        (typeof navigator === "undefined" || navigator.onLine)
+      ) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3500);
         try {
@@ -135,13 +141,13 @@ export default function AdminItemDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
+  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline, isAdminOfflineLike]);
 
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-    if (isOnline) {
+    if (isOnline && !isAdminOfflineLike) {
       recordOpenedItem("admin", item).then(() => {
         if (active) setSavedOffline(true);
       });
@@ -158,7 +164,7 @@ export default function AdminItemDetailClient({
     return () => {
       active = false;
     };
-  }, [item, isOnline]);
+  }, [item, isOnline, isAdminOfflineLike]);
 
   if (isLoading && !item) {
     return (
@@ -263,7 +269,7 @@ export default function AdminItemDetailClient({
             brandName={item.brand.name}
             modelNumber={item.modelNumber}
             category={item.category}
-            isOffline={!isOnline}
+            isOffline={isAdminOfflineLike}
           />
         </section>
 
@@ -319,7 +325,7 @@ export default function AdminItemDetailClient({
 
               <Link
                 href={
-                  isOnline
+                  !isAdminOfflineLike
                     ? `/admin/inventory/${item.id}/edit`
                     : `/admin/item-edit?id=${encodeURIComponent(item.id)}`
                 }

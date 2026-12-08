@@ -35,13 +35,17 @@ interface AdminItemDetailHeaderProps {
 
 export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderProps) {
   const router = useRouter();
-  const { isOnline, isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
+  const { isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const handleBack = () => {
     if (typeof window !== "undefined") {
+      if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        window.location.assign("/admin/inventory");
+        return;
+      }
       if (window.history.length > 1) {
         window.history.back();
         return;
@@ -227,7 +231,7 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
           ) : (
             <Link
               href={
-                isOnline
+                !isAdminOfflineLike
                   ? `/admin/inventory/${item.id}/edit?restore=true`
                   : `/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`
               }
@@ -257,7 +261,7 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
           {/* Edit Button (Always on the Right) */}
           <Link
             href={
-              isOnline
+              !isAdminOfflineLike
                 ? `/admin/inventory/${item.id}/edit`
                 : `/admin/item-edit?id=${encodeURIComponent(item.id)}`
             }

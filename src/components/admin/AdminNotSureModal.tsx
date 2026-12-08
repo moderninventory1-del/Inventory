@@ -54,7 +54,7 @@ interface NotSureItem {
 
 export default function AdminNotSureModal() {
   const router = useRouter();
-  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
+  const { isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
   const [items, setItems] = useState<NotSureItem[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -108,7 +108,7 @@ export default function AdminNotSureModal() {
       }
     };
 
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
       await loadFromOffline();
       return;
     }
@@ -131,7 +131,7 @@ export default function AdminNotSureModal() {
     } catch {
       await loadFromOffline();
     }
-  }, []);
+  }, [isAdminOfflineLike]);
 
   useEffect(() => {
     setMounted(true);
@@ -168,7 +168,7 @@ export default function AdminNotSureModal() {
   const handleOpenItemPage = (itemId: string) => {
     setIsOpen(false);
     router.push(
-      isOnline
+      !isAdminOfflineLike
         ? `/admin/inventory/${itemId}`
         : `/admin/item-view?id=${encodeURIComponent(itemId)}`
     );
@@ -260,7 +260,7 @@ export default function AdminNotSureModal() {
     try {
       const resolution = sliderMode === "keep" ? "not_sold" : "sold";
 
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
+      if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
         await applyLocalAdminNotSureResolve(currentItem.id, resolution);
         await enqueueOfflineActivity({
           itemId: currentItem.id,

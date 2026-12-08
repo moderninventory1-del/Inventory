@@ -14,7 +14,8 @@ import type { ActionResult } from "@/app/actions/inventory";
 
 import { createBrand, createCategory } from "@/app/actions/inventory";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
-import { applyLocalAdminEdit, enqueueOfflineActivity } from "@/lib/offline-db";
+import { applyLocalAdminEdit, enqueueOfflineActivity, getAllAdminItems } from "@/lib/offline-db";
+import { getOfflineBoxesForBrand } from "@/lib/offline-search";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface InventoryFormProps {
@@ -57,25 +58,36 @@ export default function InventoryForm({
   const [lastEntry, setLastEntry] = useState<Record<string, string> | null>(null);
   const isEditing = !!item;
 
-  // Load existing boxes for the selected brand to offer quick box suggestions
+  // Load existing boxes for the selected brand (IndexedDB-first, API fallback)
   useEffect(() => {
     if (!selectedBrandId) {
       setBrandBoxes([]);
       return;
     }
     let active = true;
-    fetch(`/api/admin/boxes?brandId=${encodeURIComponent(selectedBrandId)}`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => {
-        if (active && Array.isArray(data)) {
-          setBrandBoxes(data);
+    getAllAdminItems()
+      .then((adminItems) => {
+        if (!active) return;
+        if (adminItems.length > 0) {
+          setBrandBoxes(getOfflineBoxesForBrand(adminItems, selectedBrandId));
+          return;
         }
+        if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          return;
+        }
+        return fetch(`/api/admin/boxes?brandId=${encodeURIComponent(selectedBrandId)}`)
+          .then((res) => (res.ok ? res.json() : []))
+          .then((data) => {
+            if (active && Array.isArray(data)) {
+              setBrandBoxes(data);
+            }
+          });
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [selectedBrandId]);
+  }, [selectedBrandId, isAdminOfflineLike]);
 
   useEffect(() => {
     if (!isEditing) {

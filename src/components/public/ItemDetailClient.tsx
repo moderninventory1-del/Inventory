@@ -76,7 +76,7 @@ export default function ItemDetailClient({
   const params = useParams();
   const searchParams = useSearchParams();
   const searchId = searchParams?.get("id");
-  const { isOnline } = useOfflineSync();
+  const { isOnline, isPublicOfflineLike } = useOfflineSync();
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
@@ -98,18 +98,24 @@ export default function ItemDetailClient({
       }
 
       // 1. Check IndexedDB first if SSR did not supply initialItem
+      let foundLocal = Boolean(initialItem);
       if (!initialItem) {
         const fromOpened = await getOpenedItemById("public", targetId);
         const fromCatalog = fromOpened || (await getPublicItemById(targetId));
 
         if (!cancelled && fromCatalog) {
+          foundLocal = true;
           setItem(fromCatalog as PublicInventoryItem);
           setIsLoading(false);
         }
       }
 
-      // 2. If online and no initialItem, fetch freshest details from API (with short timeout)
-      if (!initialItem && (typeof navigator === "undefined" || navigator.onLine)) {
+      // 2. If online (and not skipping during sync when local found), fetch freshest details from API
+      if (
+        !initialItem &&
+        !(foundLocal && isPublicOfflineLike) &&
+        (typeof navigator === "undefined" || navigator.onLine)
+      ) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3500);
         try {
@@ -140,14 +146,14 @@ export default function ItemDetailClient({
     return () => {
       cancelled = true;
     };
-  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
+  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline, isPublicOfflineLike]);
 
   // Persist into Last 10 Opened Items + download front/back photos into IndexedDB (only when online!)
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-    if (isOnline) {
+    if (isOnline && !isPublicOfflineLike) {
       recordOpenedItem("public", item).then(() => {
         if (active) setSavedOffline(true);
       });
@@ -166,7 +172,7 @@ export default function ItemDetailClient({
     return () => {
       active = false;
     };
-  }, [item, isOnline]);
+  }, [item, isOnline, isPublicOfflineLike]);
 
   if (isLoading && !item) {
     return <ItemDetailLoading />;
@@ -262,7 +268,7 @@ export default function ItemDetailClient({
                 brandName={item.brand.name}
                 modelNumber={item.modelNumber}
                 category={item.category}
-                isOffline={!isOnline}
+                isOffline={isPublicOfflineLike}
               />
 
               <div className="gallery-hint">

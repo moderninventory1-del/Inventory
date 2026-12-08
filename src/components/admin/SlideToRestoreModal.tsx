@@ -11,6 +11,7 @@ import { restoreInventoryItem } from "@/app/actions/inventory";
 import { clearAllInventoryCaches } from "@/lib/scroll-cache";
 import { getOptimizedImageUrl } from "@/lib/utils";
 import toast from "react-hot-toast";
+import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 interface SlideToRestoreModalProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export default function SlideToRestoreModal({
   item,
 }: SlideToRestoreModalProps) {
   const router = useRouter();
+  const { isAdminOfflineLike } = useOfflineSync();
   const [mounted, setMounted] = useState(false);
   const [dragX, setDragX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -109,8 +111,8 @@ export default function SlideToRestoreModal({
       });
       setTimeout(() => {
         onClose();
-        if (typeof navigator !== "undefined" && !navigator.onLine) {
-          router.push(`/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`);
+        if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          window.location.assign(`/admin/item-edit?id=${encodeURIComponent(item.id)}&restore=true`);
         } else {
           window.location.href = `/admin/inventory/${item.id}/edit?restore=true`;
         }
@@ -122,7 +124,7 @@ export default function SlideToRestoreModal({
       setIsRestoring(false);
       setIsCompleted(false);
     }
-  }, [getMaxDrag, item.id, item.brand.name, item.modelNumber, onClose, router]);
+  }, [getMaxDrag, item.id, item.brand.name, item.modelNumber, onClose, isAdminOfflineLike]);
 
   const handleStart = (clientX: number) => {
     if (isRestoring || isCompleted) return;

@@ -37,6 +37,7 @@ export default function AdminOfflineActivitiesCard() {
   const {
     isOnline,
     isSyncingAdmin,
+    isAdminOfflineLike,
     adminActivityVersion,
     pendingAdminCount,
     syncAdminQueueNow,
@@ -47,7 +48,7 @@ export default function AdminOfflineActivitiesCard() {
 
   useEffect(() => {
     let active = true;
-    getOfflineActivities(50).then((rows) => {
+    getOfflineActivities().then((rows) => {
       if (active) setActivities(rows);
     });
     return () => {
@@ -78,7 +79,7 @@ export default function AdminOfflineActivitiesCard() {
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
           <History size={18} color="var(--color-accent)" />
           <h2 style={{ fontSize: "17px", fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
-            Offline Activities
+            Pending Offline Tasks
           </h2>
           <span
             className="tabular-nums"
@@ -92,7 +93,7 @@ export default function AdminOfflineActivitiesCard() {
               borderRadius: "100px",
             }}
           >
-            Latest {activities.length}/50
+            {activities.length} Queued
           </span>
         </div>
 
@@ -165,7 +166,7 @@ export default function AdminOfflineActivitiesCard() {
               fontSize: "13px",
             }}
           >
-            No offline tasks recorded yet. Deletions, edits, restores, and Not Sure updates performed offline will appear here and auto-sync when online.
+            No pending offline tasks. Edits, restores, deletions, and Not Sure updates performed offline or while syncing will queue here and auto-clear as they complete.
           </div>
         ) : (
           <div
@@ -181,7 +182,7 @@ export default function AdminOfflineActivitiesCard() {
                 color: "var(--color-accent)",
                 bg: "var(--color-accent-glow)",
               };
-              const itemHref = isOnline
+              const itemHref = !isAdminOfflineLike
                 ? `/admin/inventory/${act.itemId}`
                 : `/admin/item-view?id=${encodeURIComponent(act.itemId)}`;
 
