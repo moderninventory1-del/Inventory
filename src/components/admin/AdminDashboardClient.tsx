@@ -131,6 +131,7 @@ export default function AdminDashboardClient({
 }: AdminDashboardClientProps) {
   const {
     isOnline,
+    isAdminOfflineLike,
     adminSyncVersion,
     adminActivityVersion,
   } = useOfflineSync();
@@ -346,7 +347,7 @@ export default function AdminDashboardClient({
           <Link
             href="/admin/inventory"
             onClick={(e) => {
-              if (typeof navigator !== "undefined" && !navigator.onLine) {
+              if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
                 e.preventDefault();
                 window.location.assign("/admin/inventory");
               }
@@ -408,7 +409,7 @@ export default function AdminDashboardClient({
         ) : (
           <div className="card" style={{ overflow: "hidden" }}>
             {recentItems.map((item, i) => {
-              const rowHref = isOnline
+              const rowHref = !isAdminOfflineLike
                 ? `/admin/inventory/${item.id}/edit`
                 : `/admin/item-edit?id=${encodeURIComponent(item.id)}`;
 
@@ -461,11 +462,12 @@ export default function AdminDashboardClient({
                     </span>
                     <p
                       style={{
-                        fontSize: "14.5px",
+                        fontSize: "14px",
                         fontWeight: 700,
                         color: "var(--color-text-primary)",
                         fontFamily: "var(--font-mono)",
-                        letterSpacing: "-0.01em",
+                        letterSpacing: "0.015em",
+                        textTransform: "uppercase",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
                         whiteSpace: "nowrap",

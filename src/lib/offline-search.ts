@@ -22,6 +22,93 @@ function toTimestamp(date: Date | string | null | undefined): number {
   return Number.isNaN(t) ? 0 : t;
 }
 
+function toAlpha(str: string): string {
+  return str.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function scoreSearchMatch(
+  params: {
+    modelNumber?: string | null;
+    brandName?: string | null;
+    description?: string | null;
+    itemNumber?: string | null;
+    boxLocation?: string | null;
+    id?: string | null;
+  },
+  lowerQuery: string,
+  alphaQuery: string,
+  regex: RegExp,
+  includeAdminFields: boolean
+): number | null {
+  const model = params.modelNumber || "";
+  const modelLower = model.toLowerCase();
+  const modelAlpha = toAlpha(model);
+
+  // Tier 1: Exact Model Match
+  if (modelLower === lowerQuery || (alphaQuery.length > 0 && modelAlpha === alphaQuery)) {
+    return 1;
+  }
+
+  // Tier 2a: Prefix / Postfix Model Match
+  if (
+    modelLower.startsWith(lowerQuery) ||
+    modelLower.endsWith(lowerQuery) ||
+    (alphaQuery.length > 0 && (modelAlpha.startsWith(alphaQuery) || modelAlpha.endsWith(alphaQuery)))
+  ) {
+    return 2;
+  }
+
+  // Tier 2b: Intact Substring Model Match
+  if (modelLower.includes(lowerQuery) || (alphaQuery.length > 0 && modelAlpha.includes(alphaQuery))) {
+    return 3;
+  }
+
+  // Tier 2c: Forward Subsequence Model Match (e.g. "AD" -> "ACD" / "ABCD")
+  if (regex.test(modelAlpha) || regex.test(model)) {
+    return 4;
+  }
+
+  // Brand match
+  const brandLower = (params.brandName || "").toLowerCase();
+  if (brandLower && (brandLower.includes(lowerQuery) || regex.test(brandLower))) {
+    return 5;
+  }
+
+  // Tier 3: Description Match (intact phrase, all-tokens, or subsequence)
+  const descLower = (params.description || "").toLowerCase();
+  if (descLower) {
+    if (descLower.includes(lowerQuery)) return 6;
+    const tokens = lowerQuery.split(/\s+/).filter(Boolean);
+    if (tokens.length > 1 && tokens.every((t) => descLower.includes(t))) return 6;
+    if (regex.test(descLower)) return 7;
+  }
+
+  // Tier 4 (Admin Only): Item ID (itemNumber), Box Location, or DB ID
+  if (includeAdminFields) {
+    const itemNum = params.itemNumber || "";
+    const itemNumLower = itemNum.toLowerCase();
+    const itemNumAlpha = toAlpha(itemNum);
+    if (
+      itemNum &&
+      (itemNumLower === lowerQuery ||
+        itemNumLower.includes(lowerQuery) ||
+        (alphaQuery.length > 0 && itemNumAlpha.includes(alphaQuery)) ||
+        regex.test(itemNumAlpha) ||
+        regex.test(itemNum))
+    ) {
+      return 8;
+    }
+
+    const boxLoc = (params.boxLocation || "").toLowerCase();
+    const id = (params.id || "").toLowerCase();
+    if ((boxLoc && regex.test(boxLoc)) || (id && id.includes(lowerQuery))) {
+      return 9;
+    }
+  }
+
+  return null;
+}
+
 export interface OfflinePublicSearchOptions {
   search?: string;
   category?: string;
@@ -84,29 +171,24 @@ export function searchOfflinePublicItems(
       (a, b) => (toTimestamp(a.createdAt) - toTimestamp(b.createdAt)) * sortMultiplier
     );
   } else {
+    const alphaQuery = toAlpha(effectiveSearch);
     const ranked: Array<{ item: PublicInventoryItem; rank: number }> = [];
 
     for (const item of filtered) {
-      const model = item.modelNumber || "";
-      const brandName = item.brand?.name || "";
-      const desc = item.description || "";
-
-      const modelMatchesRegex = regex.test(model);
-      const descMatchesRegex = desc ? regex.test(desc) : false;
-      const brandMatchesRegex = brandName ? regex.test(brandName) : false;
-
-      if (!modelMatchesRegex && !descMatchesRegex && !brandMatchesRegex) {
-        continue;
+      const rank = scoreSearchMatch(
+        {
+          modelNumber: item.modelNumber,
+          brandName: item.brand?.name,
+          description: item.description,
+        },
+        lowerQuery,
+        alphaQuery,
+        regex,
+        false
+      );
+      if (rank !== null) {
+        ranked.push({ item, rank });
       }
-
-      let rank = 6;
-      if (model.toLowerCase().includes(lowerQuery)) rank = 1;
-      else if (modelMatchesRegex) rank = 2;
-      else if (brandName.toLowerCase().includes(lowerQuery)) rank = 3;
-      else if (desc.toLowerCase().includes(lowerQuery)) rank = 4;
-      else if (descMatchesRegex) rank = 5;
-
-      ranked.push({ item, rank });
     }
 
     ranked.sort((a, b) => {
@@ -200,35 +282,27 @@ export function searchOfflineAdminItems(
       (a, b) => (getSortTime(a) - getSortTime(b)) * sortMultiplier
     );
   } else {
+    const alphaQuery = toAlpha(effectiveSearch);
     const ranked: Array<{ item: InventoryItem; rank: number }> = [];
 
     for (const item of filtered) {
-      const model = item.modelNumber || "";
-      const brandName = item.brand?.name || "";
-      const desc = item.description || "";
-      const boxLoc = item.boxLocation || "";
-      const id = item.id || "";
-
-      const modelRegex = regex.test(model);
-      const descRegex = desc ? regex.test(desc) : false;
-      const brandRegex = brandName ? regex.test(brandName) : false;
-      const boxRegex = boxLoc ? regex.test(boxLoc) : false;
-      const idMatch = id.toLowerCase().includes(lowerQuery);
-
-      if (!modelRegex && !descRegex && !brandRegex && !boxRegex && !idMatch) {
-        continue;
+      const rank = scoreSearchMatch(
+        {
+          modelNumber: item.modelNumber,
+          brandName: item.brand?.name,
+          description: item.description,
+          itemNumber: item.itemNumber,
+          boxLocation: item.boxLocation,
+          id: item.id,
+        },
+        lowerQuery,
+        alphaQuery,
+        regex,
+        true
+      );
+      if (rank !== null) {
+        ranked.push({ item, rank });
       }
-
-      let rank = 8;
-      if (model.toLowerCase().includes(lowerQuery)) rank = 1;
-      else if (modelRegex) rank = 2;
-      else if (idMatch) rank = 3;
-      else if (brandName.toLowerCase().includes(lowerQuery)) rank = 4;
-      else if (desc.toLowerCase().includes(lowerQuery)) rank = 5;
-      else if (descRegex) rank = 6;
-      else if (boxRegex) rank = 7;
-
-      ranked.push({ item, rank });
     }
 
     ranked.sort((a, b) => {

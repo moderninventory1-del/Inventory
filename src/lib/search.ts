@@ -144,9 +144,15 @@ export async function searchPublicInventory({
   }
 
   const rawPattern = `%${cleanSearch}%`;
+  const exactLower = cleanSearch.toLowerCase();
+  const prefixPattern = `${cleanSearch}%`;
+  const postfixPattern = `%${cleanSearch}`;
   const pSearch = paramIdx++;
   const pRegex = paramIdx++;
-  params.push(rawPattern, regex);
+  const pExact = paramIdx++;
+  const pPrefix = paramIdx++;
+  const pPostfix = paramIdx++;
+  params.push(rawPattern, regex, exactLower, prefixPattern, postfixPattern);
 
   conditions.push(`(
     i."modelNumber" ~* $${pRegex}
@@ -168,11 +174,13 @@ export async function searchPublicInventory({
       json_build_object('id', b.id, 'name', b.name) as brand,
       COUNT(*) OVER()::int as "totalCount",
       CASE
-        WHEN i."modelNumber" ILIKE $${pSearch} THEN 1
-        WHEN i."modelNumber" ~* $${pRegex} THEN 2
-        WHEN b.name ILIKE $${pSearch} THEN 3
-        WHEN i.description ILIKE $${pSearch} THEN 4
-        WHEN i.description ~* $${pRegex} THEN 5
+        WHEN LOWER(i."modelNumber") = $${pExact} THEN 1
+        WHEN i."modelNumber" ILIKE $${pPrefix} OR i."modelNumber" ILIKE $${pPostfix} THEN 2
+        WHEN i."modelNumber" ILIKE $${pSearch} THEN 3
+        WHEN i."modelNumber" ~* $${pRegex} THEN 4
+        WHEN b.name ILIKE $${pSearch} THEN 5
+        WHEN i.description ILIKE $${pSearch} THEN 6
+        WHEN i.description ~* $${pRegex} THEN 7
         ELSE 6
       END as rank
     FROM "InventoryItem" i
@@ -322,28 +330,37 @@ export async function searchAdminInventory({
 
   if (effectiveSearch && regex) {
     const rawPattern = `%${effectiveSearch}%`;
+    const exactLower = effectiveSearch.toLowerCase();
+    const prefixPattern = `${effectiveSearch}%`;
+    const postfixPattern = `%${effectiveSearch}`;
     const pSearch = paramIdx++;
     const pRegex = paramIdx++;
-    params.push(rawPattern, regex);
+    const pExact = paramIdx++;
+    const pPrefix = paramIdx++;
+    const pPostfix = paramIdx++;
+    params.push(rawPattern, regex, exactLower, prefixPattern, postfixPattern);
 
     conditions.push(`(
       i."modelNumber" ~* $${pRegex}
       OR i.description ~* $${pRegex}
       OR b.name ~* $${pRegex}
+      OR COALESCE(i."itemNumber", '') ~* $${pRegex}
       OR i."boxLocation" ~* $${pRegex}
       OR i.id ILIKE $${pSearch}
     )`);
 
     rankSelect = `
       CASE
-        WHEN i."modelNumber" ILIKE $${pSearch} THEN 1
-        WHEN i."modelNumber" ~* $${pRegex} THEN 2
-        WHEN i.id ILIKE $${pSearch} THEN 3
-        WHEN b.name ILIKE $${pSearch} THEN 4
-        WHEN i.description ILIKE $${pSearch} THEN 5
-        WHEN i.description ~* $${pRegex} THEN 6
-        WHEN i."boxLocation" ~* $${pRegex} THEN 7
-        ELSE 8
+        WHEN LOWER(i."modelNumber") = $${pExact} THEN 1
+        WHEN i."modelNumber" ILIKE $${pPrefix} OR i."modelNumber" ILIKE $${pPostfix} THEN 2
+        WHEN i."modelNumber" ILIKE $${pSearch} THEN 3
+        WHEN i."modelNumber" ~* $${pRegex} THEN 4
+        WHEN b.name ILIKE $${pSearch} THEN 5
+        WHEN i.description ILIKE $${pSearch} THEN 6
+        WHEN i.description ~* $${pRegex} THEN 7
+        WHEN COALESCE(i."itemNumber", '') ILIKE $${pSearch} OR COALESCE(i."itemNumber", '') ~* $${pRegex} THEN 8
+        WHEN i."boxLocation" ~* $${pRegex} OR i.id ILIKE $${pSearch} THEN 9
+        ELSE 10
       END as rank
     `;
   }
@@ -360,6 +377,7 @@ export async function searchAdminInventory({
       i."frontImage",
       i."backImage",
       i."boxLocation",
+      i."itemNumber",
       i."isDeleted",
       i."deletedAt",
       i."isNotSure",

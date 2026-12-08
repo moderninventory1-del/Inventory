@@ -28,6 +28,7 @@ export interface InventoryItem {
   };
   category: string;
   boxLocation: string | null;
+  itemNumber?: string | null;
   description: string | null;
   frontImage: string;
   backImage: string | null;
@@ -40,8 +41,11 @@ export interface InventoryItem {
   deletedAt: Date | null;
 }
 
-// Public-facing item (no boxLocation)
-export type PublicInventoryItem = Omit<InventoryItem, "boxLocation" | "isDeleted" | "deletedAt">;
+// Public-facing item (no boxLocation or itemNumber)
+export type PublicInventoryItem = Omit<
+  InventoryItem,
+  "boxLocation" | "itemNumber" | "isDeleted" | "deletedAt"
+>;
 
 export interface PaginatedResponse<T> {
   items: T[];

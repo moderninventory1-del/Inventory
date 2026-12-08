@@ -23,7 +23,7 @@ const navItems = [
 
 export default function AdminSidebar() {
   const pathname = usePathname();
-  const { isOnline } = useOfflineSync();
+  const { isOnline, isAdminOfflineLike } = useOfflineSync();
 
   function isActive(href: string, exact: boolean) {
     return exact ? pathname === href : pathname.startsWith(href) && (exact || pathname !== "/admin");
@@ -119,8 +119,7 @@ export default function AdminSidebar() {
               onClick={(e) => {
                 if (
                   (href === "/admin/inventory" || href === "/admin") &&
-                  typeof navigator !== "undefined" &&
-                  !navigator.onLine
+                  (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine))
                 ) {
                   e.preventDefault();
                   window.location.assign(href);

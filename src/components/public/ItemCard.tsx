@@ -262,12 +262,13 @@ export default function ItemCard({
               </span>
               <h3
                 style={{
-                  fontSize: "15.5px",
+                  fontSize: "15px",
                   fontWeight: 700,
                   color: "var(--color-text-primary)",
                   fontFamily: "var(--font-mono)",
                   lineHeight: 1.3,
-                  letterSpacing: "-0.015em",
+                  letterSpacing: "0.015em",
+                  textTransform: "uppercase",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",

@@ -109,10 +109,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: "Item not found" }, { status: 404 });
       }
 
-      const modelNumber = String(payload.modelNumber ?? "").trim();
+      const modelNumber = String(payload.modelNumber ?? "").trim().toUpperCase();
       const brandId = String(payload.brandId ?? "").trim();
       const category = String(payload.category ?? "").trim().toUpperCase();
       const boxLocation = String(payload.boxLocation ?? "").trim() || null;
+      const itemNumber = String(payload.itemNumber ?? "").trim() || null;
       const description = String(payload.description ?? "").trim() || null;
 
       if (!modelNumber || !brandId || !category) {
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           brandId,
           category,
           boxLocation,
+          itemNumber,
           description,
           frontImage: frontUrl,
           backImage: backUrl,

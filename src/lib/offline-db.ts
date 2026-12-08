@@ -216,7 +216,12 @@ export async function getAllPublicItems(): Promise<PublicInventoryItem[]> {
     const db = await openOfflineDb();
     const tx = db.transaction("publicItems", "readonly");
     const items = await idbRequest(tx.objectStore("publicItems").getAll());
-    return Array.isArray(items) ? (items as PublicInventoryItem[]) : [];
+    return Array.isArray(items)
+      ? (items as PublicInventoryItem[]).map((it) => ({
+          ...it,
+          modelNumber: (it.modelNumber || "").toUpperCase(),
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -227,8 +232,10 @@ export async function getPublicItemById(id: string): Promise<PublicInventoryItem
   try {
     const db = await openOfflineDb();
     const tx = db.transaction("publicItems", "readonly");
-    const item = await idbRequest(tx.objectStore("publicItems").get(id));
-    return (item as PublicInventoryItem) || null;
+    const item = (await idbRequest(tx.objectStore("publicItems").get(id))) as
+      | PublicInventoryItem
+      | undefined;
+    return item ? { ...item, modelNumber: (item.modelNumber || "").toUpperCase() } : null;
   } catch {
     return null;
   }
@@ -389,7 +396,12 @@ export async function getAllAdminItems(): Promise<InventoryItem[]> {
     const db = await openOfflineDb();
     const tx = db.transaction("adminItems", "readonly");
     const items = await idbRequest(tx.objectStore("adminItems").getAll());
-    return Array.isArray(items) ? (items as InventoryItem[]) : [];
+    return Array.isArray(items)
+      ? (items as InventoryItem[]).map((it) => ({
+          ...it,
+          modelNumber: (it.modelNumber || "").toUpperCase(),
+        }))
+      : [];
   } catch {
     return [];
   }
@@ -400,8 +412,10 @@ export async function getAdminItemById(id: string): Promise<InventoryItem | null
   try {
     const db = await openOfflineDb();
     const tx = db.transaction("adminItems", "readonly");
-    const item = await idbRequest(tx.objectStore("adminItems").get(id));
-    return (item as InventoryItem) || null;
+    const item = (await idbRequest(tx.objectStore("adminItems").get(id))) as
+      | InventoryItem
+      | undefined;
+    return item ? { ...item, modelNumber: (item.modelNumber || "").toUpperCase() } : null;
   } catch {
     return null;
   }
@@ -1334,6 +1348,7 @@ export async function applyLocalAdminEdit(
     brand: { id: string; name: string };
     category: string;
     boxLocation: string | null;
+    itemNumber?: string | null;
     description: string | null;
     restore?: boolean;
   }
@@ -1347,11 +1362,12 @@ export async function applyLocalAdminEdit(
     if (existing) {
       const nextItem: InventoryItem = {
         ...existing,
-        modelNumber: updates.modelNumber,
+        modelNumber: updates.modelNumber.trim().toUpperCase(),
         brandId: updates.brandId,
         brand: updates.brand,
         category: updates.category,
         boxLocation: updates.boxLocation,
+        ...(updates.itemNumber !== undefined ? { itemNumber: updates.itemNumber } : {}),
         description: updates.description,
         ...(updates.restore ? { isDeleted: false, deletedAt: null } : {}),
         updatedAt: new Date(),
@@ -1386,7 +1402,12 @@ export async function applyLocalAdminEdit(
               brand: nextItem.brand,
               category: nextItem.category,
               description: nextItem.description,
-              ...(scope === "admin" ? { boxLocation: nextItem.boxLocation } : {}),
+              ...(scope === "admin"
+                ? {
+                    boxLocation: nextItem.boxLocation,
+                    ...(updates.itemNumber !== undefined ? { itemNumber: nextItem.itemNumber } : {}),
+                  }
+                : {}),
               updatedAt: nextItem.updatedAt,
             },
           });

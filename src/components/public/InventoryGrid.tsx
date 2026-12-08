@@ -74,7 +74,7 @@ export default function InventoryGrid({
     resetFilters,
   } = useInventoryFilter();
   const router = useRouter();
-  const { isOnline, publicSyncVersion, syncPublicNow } = useOfflineSync();
+  const { isOnline, isPublicOfflineLike, publicSyncVersion, syncPublicNow } = useOfflineSync();
 
   useEffect(() => {
     if (isOnline) {
@@ -635,7 +635,7 @@ export default function InventoryGrid({
             <ItemCard
               item={item}
               priority={i < 4}
-              isOffline={!isOnline}
+              isOffline={isPublicOfflineLike}
             />
           </div>
         ))}

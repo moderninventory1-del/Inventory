@@ -35,7 +35,7 @@ interface AdminItemDetailHeaderProps {
 
 export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderProps) {
   const router = useRouter();
-  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
+  const { isOnline, isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -51,7 +51,7 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
   };
 
   const handleConfirmDelete = async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
       setIsDeleting(true);
       await markAdminItemDeletedLocally(item.id);
       await enqueueOfflineActivity({

@@ -107,9 +107,12 @@ export default function AdminItemDetailClient({
       }
 
       if (!initialItem && (typeof navigator === "undefined" || navigator.onLine)) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
         try {
           const res = await fetch(`/api/admin/inventory/${encodeURIComponent(targetId)}`, {
             cache: "no-store",
+            signal: controller.signal,
           });
           if (res.ok) {
             const data = (await res.json()) as { item?: InventoryItem };
@@ -117,7 +120,9 @@ export default function AdminItemDetailClient({
               setItem(data.item);
             }
           }
-        } catch {}
+        } catch {} finally {
+          clearTimeout(timer);
+        }
       }
 
       if (!cancelled) {
@@ -378,6 +383,14 @@ export default function AdminItemDetailClient({
                 value={item.boxLocation || "Not Assigned"}
                 isAccent={Boolean(item.boxLocation)}
               />
+              {item.itemNumber && (
+                <SpecRow
+                  icon={<Tag size={15} />}
+                  label="Item ID (Admin)"
+                  value={item.itemNumber}
+                  isMonospace
+                />
+              )}
               <SpecRow
                 icon={<Calendar size={15} />}
                 label="Added On"
@@ -515,9 +528,10 @@ export default function AdminItemDetailClient({
         .model-value {
           font-family: var(--font-mono);
           font-size: 16px;
-          font-weight: 800;
+          font-weight: 700;
           color: var(--color-text-primary);
-          letter-spacing: -0.015em;
+          letter-spacing: 0.015em;
+          text-transform: uppercase;
           font-variant-numeric: tabular-nums;
         }
 

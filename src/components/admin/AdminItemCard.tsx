@@ -35,8 +35,8 @@ export default function AdminItemCard({
   onDelete,
   priority = false,
 }: AdminItemCardProps) {
-  const { isOnline, bumpAdminActivityVersion } = useOfflineSync();
-  const isOffline = !isOnline;
+  const { isOnline, isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
+  const isOffline = isAdminOfflineLike;
   const [isPending, startTransition] = useTransition();
   const [localDeleted, setLocalDeleted] = useState(item.isDeleted);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -95,7 +95,7 @@ export default function AdminItemCard({
   }
 
   function handleConfirmDelete() {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
       startTransition(async () => {
         await markAdminItemDeletedLocally(item.id);
         await enqueueOfflineActivity({
@@ -381,12 +381,13 @@ export default function AdminItemCard({
               </span>
               <h3
                 style={{
-                  fontSize: "15.5px",
+                  fontSize: "15px",
                   fontWeight: 700,
                   color: "var(--color-text-primary)",
                   fontFamily: "var(--font-mono)",
                   lineHeight: 1.3,
-                  letterSpacing: "-0.015em",
+                  letterSpacing: "0.015em",
+                  textTransform: "uppercase",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
@@ -432,7 +433,7 @@ export default function AdminItemCard({
                 )}
               </strong>
             </span>
-            <span>ID: <span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--color-text-secondary)" }}>{item.id.slice(0, 8)}</span></span>
+            <span>{item.itemNumber ? "Item ID: " : "ID: "}<span style={{ fontFamily: "var(--font-mono)", fontWeight: 600, color: "var(--color-text-secondary)" }}>{item.itemNumber || item.id.slice(0, 8)}</span></span>
           </div>
 
           {/* Actions Row */}

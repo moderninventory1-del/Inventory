@@ -86,12 +86,15 @@ export async function createInventoryItem(formData: FormData): Promise<ActionRes
       })
       .catch(() => {});
 
+    const itemNumber = ((formData.get("itemNumber") as string) ?? "").trim() || null;
+
     await prisma.inventoryItem.create({
       data: {
-        modelNumber: data.modelNumber.trim(),
+        modelNumber: data.modelNumber.trim().toUpperCase(),
         brandId: data.brandId.trim(),
         category: categoryName,
         boxLocation: data.boxLocation.trim() || null,
+        itemNumber,
         description: data.description.trim() || null,
         frontImage: frontUpload.secure_url,
         backImage: backUrl ?? null,
@@ -172,21 +175,25 @@ export async function updateInventoryItem(
       formData.get("isRestoring") === "true" ||
       Boolean(existingItem.isDeleted);
 
+    const itemNumber = ((formData.get("itemNumber") as string) ?? "").trim() || null;
+
     const updateData: {
       modelNumber: string;
       brandId: string;
       category: string;
       boxLocation: string | null;
+      itemNumber: string | null;
       description: string | null;
       frontImage: string;
       backImage: string | null;
       isDeleted?: boolean;
       deletedAt?: Date | null;
     } = {
-      modelNumber: data.modelNumber.trim(),
+      modelNumber: data.modelNumber.trim().toUpperCase(),
       brandId: data.brandId.trim(),
       category: categoryName,
       boxLocation: data.boxLocation.trim() || null,
+      itemNumber,
       description: data.description.trim() || null,
       frontImage: frontUrl,
       backImage: backUrl,

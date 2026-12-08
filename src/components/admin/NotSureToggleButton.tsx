@@ -30,7 +30,7 @@ export default function NotSureToggleButton({
   brand,
   boxLocation,
 }: NotSureToggleButtonProps) {
-  const { bumpAdminActivityVersion } = useOfflineSync();
+  const { isAdminOfflineLike, bumpAdminActivityVersion } = useOfflineSync();
   const [isNotSure, setIsNotSure] = useState(isNotSureInitially);
   const [currentRemarks, setCurrentRemarks] = useState(initialRemarks || "");
   const [notSureAt, setNotSureAt] = useState<Date | string | null>(initialNotSureAt || null);
@@ -39,7 +39,7 @@ export default function NotSureToggleButton({
 
   // Handle slide confirmation with remarks from the bottom sheet
   const handleSlideConfirm = async (remarks: string) => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
       setIsPending(true);
       const nowIso = new Date().toISOString();
       await applyLocalAdminNotSure(id, true, remarks);
@@ -92,7 +92,7 @@ export default function NotSureToggleButton({
 
   // Handle direct clear when already marked as Not Sure
   const handleClear = async () => {
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
+    if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
       setIsPending(true);
       await applyLocalAdminNotSure(id, false, null);
       await enqueueOfflineActivity({

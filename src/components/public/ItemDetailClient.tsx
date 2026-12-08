@@ -108,11 +108,14 @@ export default function ItemDetailClient({
         }
       }
 
-      // 2. If online and no initialItem, fetch freshest details from API
+      // 2. If online and no initialItem, fetch freshest details from API (with short timeout)
       if (!initialItem && (typeof navigator === "undefined" || navigator.onLine)) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
         try {
           const res = await fetch(`/api/inventory/${encodeURIComponent(targetId)}`, {
             cache: "no-store",
+            signal: controller.signal,
           });
           if (res.ok) {
             const data = (await res.json()) as { item?: PublicInventoryItem };
@@ -122,6 +125,8 @@ export default function ItemDetailClient({
           }
         } catch {
           // Offline or transient network error — keep IndexedDB item if found
+        } finally {
+          clearTimeout(timer);
         }
       }
 
@@ -475,6 +480,8 @@ export default function ItemDetailClient({
           color: var(--color-text-primary);
           font-weight: 700;
           font-family: var(--font-mono);
+          text-transform: uppercase;
+          letter-spacing: 0.015em;
         }
 
         /* 2-Column Split Grid */
@@ -592,17 +599,18 @@ export default function ItemDetailClient({
         }
         .model-tag-label {
           font-size: 11px;
-          font-weight: 800;
+          font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.08em;
           color: var(--color-text-muted);
         }
         .model-tag-value {
           font-family: var(--font-mono);
-          font-size: 18px;
-          font-weight: 800;
+          font-size: 17.5px;
+          font-weight: 700;
           color: var(--color-text-primary);
-          letter-spacing: -0.015em;
+          letter-spacing: 0.015em;
+          text-transform: uppercase;
           font-variant-numeric: tabular-nums;
         }
 

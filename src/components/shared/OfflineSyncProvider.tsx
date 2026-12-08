@@ -33,6 +33,8 @@ interface OfflineSyncContextValue {
   isOnline: boolean;
   isSyncingPublic: boolean;
   isSyncingAdmin: boolean;
+  isAdminOfflineLike: boolean;
+  isPublicOfflineLike: boolean;
   publicItemCount: number;
   publicLastSyncedAt: string | null;
   publicSyncVersion: number;
@@ -138,10 +140,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     setIsSyncingAdmin(true);
     try {
       // Replay any queued offline mutations before pulling fresh server DB
-      const replayed = await processAdminOfflineQueue(() => {
-        setAdminActivityVersion((v) => v + 1);
-        void refreshLocalCounts();
-      });
+      const replayed = await processAdminOfflineQueue();
 
       const result = await syncAdminDatabase(forceFull);
       setAdminItemCount(result.itemCount);
@@ -152,6 +151,14 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
         setAdminSyncVersion((v) => v + 1);
       }
       await refreshLocalCounts();
+      if (typeof navigator !== "undefined" && navigator.onLine) {
+        const remaining = await getPendingOfflineActivities();
+        if (remaining.length > 0) {
+          setTimeout(() => {
+            void syncAdminQueueNow();
+          }, 250);
+        }
+      }
     } finally {
       setIsSyncingAdmin(false);
     }
@@ -312,11 +319,16 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     };
   }, [syncAdminNow, syncPublicNow]);
 
+  const isAdminOfflineLike = !isOnline || isSyncingAdmin;
+  const isPublicOfflineLike = !isOnline || isSyncingPublic;
+
   const value = useMemo<OfflineSyncContextValue>(
     () => ({
       isOnline,
       isSyncingPublic,
       isSyncingAdmin,
+      isAdminOfflineLike,
+      isPublicOfflineLike,
       publicItemCount,
       publicLastSyncedAt,
       publicSyncVersion,
@@ -336,6 +348,8 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
       isOnline,
       isSyncingPublic,
       isSyncingAdmin,
+      isAdminOfflineLike,
+      isPublicOfflineLike,
       publicItemCount,
       publicLastSyncedAt,
       publicSyncVersion,

@@ -28,6 +28,7 @@ model InventoryItem {
   brand       Brand        @relation(fields: [brandId], references: [id])
   category    String
   boxLocation String?      // admin-only field
+  itemNumber  String?      // admin-only item ID
   description String?      @db.Text
   frontImage  String       // Cloudinary secure URL
   backImage   String?      // optional Cloudinary secure URL

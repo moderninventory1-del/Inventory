@@ -52,6 +52,20 @@ let publicSyncPromise: Promise<SyncResult> | null = null;
 let adminSyncPromise: Promise<SyncResult> | null = null;
 let adminQueuePromise: Promise<boolean> | null = null;
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Replays queued offline admin mutations sequentially (oldest-first).
  * Transitions each activity: pending -> syncing -> synced (or failed / reverted to pending on network error).
@@ -76,15 +90,19 @@ export async function processAdminOfflineQueue(
         onProgress?.();
 
         try {
-          const res = await fetch("/api/admin/offline-mutations", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              action: act.action,
-              itemId: act.itemId,
-              payload: act.payload,
-            }),
-          });
+          const res = await fetchWithTimeout(
+            "/api/admin/offline-mutations",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                action: act.action,
+                itemId: act.itemId,
+                payload: act.payload,
+              }),
+            },
+            8000
+          );
 
           if (res.status === 401) {
             await updateOfflineActivityStatus(act.id, "pending");
@@ -146,7 +164,7 @@ export async function syncPublicDatabase(forceFull = false): Promise<SyncResult>
         ? `/api/inventory/sync?since=${encodeURIComponent(meta!.lastSyncedAt)}`
         : "/api/inventory/sync";
 
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetchWithTimeout(url, { cache: "no-store" }, 12000);
       if (!res.ok) {
         throw new Error(`Sync HTTP ${res.status}`);
       }
@@ -160,7 +178,9 @@ export async function syncPublicDatabase(forceFull = false): Promise<SyncResult>
           data.categories,
           data.serverTime
         );
-        void ensureInitialTop10Cached(data.items);
+        setTimeout(() => {
+          void ensureInitialTop10Cached(data.items);
+        }, 1500);
         return {
           success: true,
           itemCount: data.items.length,
@@ -207,7 +227,9 @@ export async function syncPublicDatabase(forceFull = false): Promise<SyncResult>
         JSON.stringify(meta?.categories ?? []) !== JSON.stringify(data.categories);
 
       // Ensure at least 10 items have offline photos if user hasn't opened 10 yet
-      void getAllPublicItems().then((all) => ensureInitialTop10Cached(all));
+      setTimeout(() => {
+        void getAllPublicItems().then((all) => ensureInitialTop10Cached(all));
+      }, 1500);
 
       return {
         success: true,
@@ -253,7 +275,7 @@ export async function syncAdminDatabase(forceFull = false): Promise<SyncResult> 
         ? `/api/admin/inventory/sync?since=${encodeURIComponent(meta!.lastSyncedAt)}`
         : "/api/admin/inventory/sync";
 
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetchWithTimeout(url, { cache: "no-store" }, 12000);
       if (res.status === 401) {
         return { success: false, itemCount: localCount, lastSyncedAt: meta?.lastSyncedAt || null, changed: false };
       }
@@ -270,7 +292,9 @@ export async function syncAdminDatabase(forceFull = false): Promise<SyncResult> 
           data.categories,
           data.serverTime
         );
-        void ensureInitialTop10AdminCached(data.items);
+        setTimeout(() => {
+          void ensureInitialTop10AdminCached(data.items);
+        }, 1500);
         return {
           success: true,
           itemCount: data.items.length,
@@ -313,7 +337,9 @@ export async function syncAdminDatabase(forceFull = false): Promise<SyncResult> 
         JSON.stringify(meta?.brands ?? []) !== JSON.stringify(data.brands) ||
         JSON.stringify(meta?.categories ?? []) !== JSON.stringify(data.categories);
 
-      void getAllAdminItems().then((all) => ensureInitialTop10AdminCached(all));
+      setTimeout(() => {
+        void getAllAdminItems().then((all) => ensureInitialTop10AdminCached(all));
+      }, 1500);
 
       return {
         success: true,

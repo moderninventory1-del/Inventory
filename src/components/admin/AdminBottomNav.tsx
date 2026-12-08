@@ -16,7 +16,7 @@ import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 
 export default function AdminBottomNav() {
   const pathname = usePathname();
-  const { isOnline } = useOfflineSync();
+  const { isOnline, isAdminOfflineLike } = useOfflineSync();
   const [showSignOutModal, setShowSignOutModal] = useState(false);
 
   function isDashboardActive() {
@@ -73,7 +73,7 @@ export default function AdminBottomNav() {
         <Link
           href="/admin"
           onClick={(e) => {
-            if (typeof navigator !== "undefined" && !navigator.onLine) {
+            if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
               e.preventDefault();
               window.location.assign("/admin");
             }
@@ -115,7 +115,7 @@ export default function AdminBottomNav() {
         <Link
           href="/admin/inventory"
           onClick={(e) => {
-            if (typeof navigator !== "undefined" && !navigator.onLine) {
+            if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
               e.preventDefault();
               window.location.assign("/admin/inventory");
             }

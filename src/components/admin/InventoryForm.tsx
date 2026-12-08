@@ -33,7 +33,7 @@ export default function InventoryForm({
   isRestoring = false,
 }: InventoryFormProps) {
   const router = useRouter();
-  const { isOnline, bumpAdminActivityVersion, bumpAdminSyncVersion, syncAdminNow, syncPublicNow } = useOfflineSync();
+  const { isOnline, isAdminOfflineLike, bumpAdminActivityVersion, bumpAdminSyncVersion, syncAdminNow, syncPublicNow } = useOfflineSync();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [brands, setBrands] = useState(initialBrands);
   const [isAddingBrand, setIsAddingBrand] = useState(false);
@@ -52,6 +52,7 @@ export default function InventoryForm({
 
   const [categoryId, setCategoryId] = useState(item?.category ?? "");
   const [boxLocationValue, setBoxLocationValue] = useState(item?.boxLocation ?? "");
+  const [descriptionValue, setDescriptionValue] = useState(item?.description ?? "");
   const [brandBoxes, setBrandBoxes] = useState<{ key: string; name: string }[]>([]);
   const [lastEntry, setLastEntry] = useState<Record<string, string> | null>(null);
   const isEditing = !!item;
@@ -82,10 +83,11 @@ export default function InventoryForm({
       if (saved) {
         try {
           const parsed = JSON.parse(saved);
+          if (parsed.modelNumber) parsed.modelNumber = String(parsed.modelNumber).toUpperCase();
           setLastEntry(parsed);
           if (parsed.brandId) setSelectedBrandId(parsed.brandId);
-          if (parsed.category) setCategoryId(parsed.category);
           if (parsed.boxLocation) setBoxLocationValue(parsed.boxLocation);
+          if (parsed.description) setDescriptionValue(parsed.description);
         } catch (e) {
           // Ignore parse errors
         }
@@ -103,6 +105,7 @@ export default function InventoryForm({
       brand: { id: string; name: string };
       category: string;
       boxLocation: string | null;
+      itemNumber: string | null;
       description: string | null;
       restore: boolean;
     } | null = null;
@@ -113,18 +116,19 @@ export default function InventoryForm({
 
       const formData = new FormData(e.currentTarget);
 
-      // Handle offline mode
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
+      // Handle offline mode or syncing phase (for edits/restores)
+      if ((typeof navigator !== "undefined" && !navigator.onLine) || (isEditing && isAdminOfflineLike)) {
         if (!isEditing || !item) {
           toast.error("Adding new items offline will be supported soon. Connect to internet to add new items.");
           setIsSubmitting(false);
           return;
         }
 
-        const modelNumber = String(formData.get("modelNumber") ?? "").trim();
+        const modelNumber = String(formData.get("modelNumber") ?? "").trim().toUpperCase();
         const brandId = String(formData.get("brandId") ?? "").trim();
         const category = String(formData.get("category") ?? "").trim().toUpperCase();
         const boxLocation = String(formData.get("boxLocation") ?? "").trim() || null;
+        const itemNumber = String(formData.get("itemNumber") ?? "").trim() || null;
         const description = String(formData.get("description") ?? "").trim() || null;
         const frontImageDataUri = (formData.get("frontImageDataUri") as string) || undefined;
         const backImageDataUri = (formData.get("backImageDataUri") as string) || undefined;
@@ -145,6 +149,7 @@ export default function InventoryForm({
           brand: matchedBrand,
           category,
           boxLocation,
+          itemNumber,
           description,
           restore: shouldRestore,
         });
@@ -164,6 +169,7 @@ export default function InventoryForm({
             brandId,
             category,
             boxLocation,
+            itemNumber,
             description,
             restore: shouldRestore,
             clearBackImage,
@@ -189,11 +195,12 @@ export default function InventoryForm({
               const targetBrandId = (formData.get("brandId") as string) || item.brandId;
               const brandObj = brands.find((b) => b.id === targetBrandId);
               return {
-                modelNumber: String(formData.get("modelNumber") ?? "").trim() || item.modelNumber,
+                modelNumber: (String(formData.get("modelNumber") ?? "").trim() || item.modelNumber).toUpperCase(),
                 brandId: targetBrandId,
                 brand: { id: targetBrandId, name: brandObj?.name || item.brand.name },
                 category: String(formData.get("category") ?? "").trim().toUpperCase() || item.category,
                 boxLocation: String(formData.get("boxLocation") ?? "").trim() || null,
+                itemNumber: String(formData.get("itemNumber") ?? "").trim() || null,
                 description: String(formData.get("description") ?? "").trim() || null,
                 restore: Boolean(isRestoring || item.isDeleted),
               };
@@ -214,7 +221,7 @@ export default function InventoryForm({
 
         // Save entry for the next item
         const entryToSave = {
-          modelNumber: formData.get("modelNumber") as string,
+          modelNumber: String(formData.get("modelNumber") || "").trim().toUpperCase(),
           brandId: formData.get("brandId") as string,
           category: formData.get("category") as string,
           boxLocation: formData.get("boxLocation") as string,
@@ -423,11 +430,28 @@ export default function InventoryForm({
               name="modelNumber"
               type="text"
               className="input-field"
-              placeholder={!isEditing && lastEntry?.modelNumber ? `Leave empty to use: ${lastEntry.modelNumber}` : "e.g. UA55NU7100"}
-              defaultValue={item?.modelNumber ?? ""}
+              placeholder={!isEditing && lastEntry?.modelNumber ? `Leave empty to use: ${lastEntry.modelNumber.toUpperCase()}` : "e.g. UA55NU7100"}
+              defaultValue={(item?.modelNumber ?? "").toUpperCase()}
               required={isEditing || !lastEntry?.modelNumber}
               disabled={isSubmitting}
-              style={{ fontFamily: "var(--font-mono)", fontWeight: 600, letterSpacing: "-0.01em" }}
+              autoCapitalize="characters"
+              onChange={(e) => {
+                const start = e.currentTarget.selectionStart;
+                const end = e.currentTarget.selectionEnd;
+                const upper = e.currentTarget.value.toUpperCase();
+                if (e.currentTarget.value !== upper) {
+                  e.currentTarget.value = upper;
+                  if (start !== null && end !== null) {
+                    e.currentTarget.setSelectionRange(start, end);
+                  }
+                }
+              }}
+              style={{
+                fontFamily: "var(--font-mono)",
+                fontWeight: 700,
+                letterSpacing: "0.02em",
+                textTransform: "uppercase",
+              }}
             />
           </div>
 
@@ -556,6 +580,23 @@ export default function InventoryForm({
         </div>
 
         <div style={{ marginTop: "16px" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+            <label htmlFor="itemNumber" className="input-label" style={{ marginBottom: 0 }}>
+              Item ID <span style={{ fontWeight: 500, fontSize: "12px", color: "var(--color-text-muted)" }}>(Optional · Admin only)</span>
+            </label>
+          </div>
+          <input
+            id="itemNumber"
+            name="itemNumber"
+            type="text"
+            className="input-field font-mono-tech"
+            placeholder="e.g., ITM-1042"
+            defaultValue={item?.itemNumber ?? ""}
+            disabled={isSubmitting}
+          />
+        </div>
+
+        <div style={{ marginTop: "16px" }}>
           <label htmlFor="description" className="input-label">
             Description
           </label>
@@ -563,8 +604,9 @@ export default function InventoryForm({
             id="description"
             name="description"
             className="input-field"
-            placeholder={!isEditing && lastEntry?.description ? `Leave empty to use: ${lastEntry.description}` : "Condition, defects, notes…"}
-            defaultValue={item?.description ?? ""}
+            placeholder="Condition, defects, notes…"
+            value={descriptionValue}
+            onChange={(e) => setDescriptionValue(e.target.value)}
             disabled={isSubmitting}
             rows={4}
             style={{ resize: "vertical", lineHeight: 1.6 }}
