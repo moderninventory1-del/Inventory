@@ -69,6 +69,7 @@
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
+<<<<<<< HEAD
 }
 
 a,
@@ -81,6 +82,13 @@ textarea,
 }
 
 html {
+=======
+  touch-action: manipulation; /* Disables double-tap to zoom, removes 300ms touch delay */
+}
+
+html {
+  scroll-behavior: smooth;
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
@@ -456,11 +464,14 @@ h6 {
   transform: scale(0.95) !important;
 }
 
+<<<<<<< HEAD
 .inventory-card-item {
   content-visibility: auto;
   contain-intrinsic-size: auto 360px;
 }
 
+=======
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 @keyframes fadeIn {
   from {
     opacity: 0;

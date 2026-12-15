@@ -243,6 +243,7 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
         if (!navigator.onLine) return;
         syncTimer = setTimeout(() => {
           if (!navigator.onLine) return;
+<<<<<<< HEAD
           const now = Date.now();
           if (now - lastPublicAttemptRef.current > 30_000) {
             void syncPublicNow();
@@ -251,6 +252,11 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
             if (now - lastAdminAttemptRef.current > 30_000) {
               void syncAdminNow();
             }
+=======
+          void syncPublicNow();
+          if (isAdminRoute) {
+            void syncAdminNow();
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
             router.prefetch("/admin/inventory");
             router.prefetch("/admin/item-view");
             router.prefetch("/admin/item-edit");
@@ -327,8 +333,13 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     };
   }, [syncAdminNow, syncPublicNow]);
 
+<<<<<<< HEAD
   const isAdminOfflineLike = !isOnline;
   const isPublicOfflineLike = !isOnline;
+=======
+  const isAdminOfflineLike = !isOnline || isSyncingAdmin;
+  const isPublicOfflineLike = !isOnline || isSyncingPublic;
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   const value = useMemo<OfflineSyncContextValue>(
     () => ({

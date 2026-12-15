@@ -2,7 +2,11 @@
 // Offline-First Service Worker for Modern Electronics (Safari iOS/macOS + Chrome Android/Desktop)
 // Caches App Shell, static assets, general product photos, and the Last 10 Opened Item pages & photos.
 
+<<<<<<< HEAD
 const CACHE_VERSION = "modern-electronics-v17";
+=======
+const CACHE_VERSION = "modern-electronics-v16";
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 const STATIC_CACHE = `static-${CACHE_VERSION}`;
 const OPENED_PAGES_CACHE = `opened-pages-${CACHE_VERSION}`;
 const OPENED_IMAGE_CACHE = `opened-images-${CACHE_VERSION}`;
@@ -17,7 +21,11 @@ const VALID_CACHES = new Set([
   DATA_CACHE,
 ]);
 
+<<<<<<< HEAD
 const MAX_CACHED_IMAGES = 400;
+=======
+const MAX_CACHED_IMAGES = 1000;
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 const MAX_OPENED_IMAGES = 40; // Up to 10 items x (front/back x detail/full)
 const MAX_OPENED_PAGES_PER_SCOPE = 10;
 const NETWORK_TIMEOUT_MS = 3500;
@@ -82,6 +90,7 @@ async function trimCache(cacheName, maxItems) {
   } catch {}
 }
 
+<<<<<<< HEAD
 async function safeCachePut(cache, request, response) {
   try {
     await cache.put(request, response);
@@ -100,6 +109,8 @@ async function safeCachePut(cache, request, response) {
   }
 }
 
+=======
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 async function trimOpenedPagesForScope(scopePrefix) {
   try {
     const cache = await caches.open(OPENED_PAGES_CACHE);
@@ -146,6 +157,10 @@ async function putOpenedPage(cacheKeyUrl, response) {
 
 // 1. Install: Pre-cache app shell, /item-view, static chunks, icons, and manifests
 self.addEventListener("install", (event) => {
+<<<<<<< HEAD
+=======
+  self.skipWaiting();
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   event.waitUntil(
     caches.open(STATIC_CACHE).then(async (cache) => {
       const chunkUrls = new Set();
@@ -373,9 +388,15 @@ self.addEventListener("fetch", (event) => {
           const networkResponse = await fetch(request);
           if (networkResponse && (networkResponse.ok || networkResponse.type === "opaque")) {
             const clone = networkResponse.clone();
+<<<<<<< HEAD
             caches.open(IMAGE_CACHE).then(async (cache) => {
               await safeCachePut(cache, request, clone);
               await trimCache(IMAGE_CACHE, MAX_CACHED_IMAGES);
+=======
+            caches.open(IMAGE_CACHE).then((cache) => {
+              cache.put(request, clone);
+              trimCache(IMAGE_CACHE, MAX_CACHED_IMAGES);
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
             });
           }
           return networkResponse;
@@ -410,29 +431,73 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+<<<<<<< HEAD
   // E. Next.js App Router RSC navigation requests — Network-First, never replay stale cross-build RSC
+=======
+  // E. Next.js App Router RSC navigation requests
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   const isRsc = request.headers.get("RSC") === "1";
   const isPrefetch =
     request.headers.get("Next-Router-Prefetch") === "1" ||
     Boolean(request.headers.get("Next-Router-Segment-Prefetch"));
 
   if (isRsc && !isPrefetch) {
+<<<<<<< HEAD
     event.respondWith(
       fetchWithTimeout(request, RSC_NETWORK_TIMEOUT_MS).catch(() => {
         // Returning error lets Next.js immediately fall back to document navigation -> offline shell
         return Response.error();
       })
+=======
+    const rscKey = `${url.origin}${url.pathname}?__rsc=1`;
+
+    event.respondWith(
+      fetchWithTimeout(request, RSC_NETWORK_TIMEOUT_MS)
+        .then((networkResponse) => {
+          if (
+            networkResponse &&
+            networkResponse.ok &&
+            !networkResponse.redirected
+          ) {
+            if (isPublicItemRoute(url.pathname) || isAdminItemRoute(url.pathname)) {
+              putOpenedPage(rscKey, networkResponse.clone());
+            }
+          }
+          return networkResponse;
+        })
+        .catch(async () => {
+          const openedRsc = await caches
+            .open(OPENED_PAGES_CACHE)
+            .then((c) => c.match(rscKey));
+          if (openedRsc) return openedRsc;
+
+          const staticRsc = await caches
+            .open(STATIC_CACHE)
+            .then((c) => c.match(rscKey));
+          if (staticRsc) return staticRsc;
+
+          // Returning error lets Next.js immediately fall back to document navigation -> offline shell
+          return Response.error();
+        })
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     );
     return;
   }
 
+<<<<<<< HEAD
   // F. HTML Document Page Navigations -> Network-First for all routes (with offline shell fallback)
   if (request.mode === "navigate") {
     const pageKey = `${url.origin}${url.pathname}${url.search}`;
+=======
+  // F. HTML Document Page Navigations -> Instant Stale-While-Revalidate for shell routes, Network-First for others
+  if (request.mode === "navigate") {
+    const pageKey = `${url.origin}${url.pathname}`;
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
     if (INSTANT_SHELL_ROUTES.has(url.pathname)) {
       event.respondWith(
         caches.open(STATIC_CACHE).then(async (cache) => {
+<<<<<<< HEAD
           const shellKey = `${url.origin}${url.pathname}`;
           const cachedHtml =
             (await cache.match(shellKey)) || (await caches.match(url.pathname));
@@ -443,12 +508,26 @@ self.addEventListener("fetch", (event) => {
                 if (!url.search) {
                   await safeCachePut(cache, shellKey, networkResponse.clone());
                 }
+=======
+          const cachedHtml =
+            (await cache.match(pageKey)) || (await caches.match(url.pathname));
+
+          const networkPromise = fetchWithTimeout(request, NETWORK_TIMEOUT_MS)
+            .then((networkResponse) => {
+              if (networkResponse && networkResponse.ok && !networkResponse.redirected) {
+                cache.put(pageKey, networkResponse.clone());
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               } else if (
                 url.pathname.startsWith("/admin") &&
                 networkResponse &&
                 (networkResponse.redirected || networkResponse.status === 401)
               ) {
+<<<<<<< HEAD
                 await cache.delete(shellKey);
+=======
+                cache.delete(pageKey);
+                cache.delete(`${url.origin}${url.pathname}?__rsc=1`);
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               }
               return networkResponse;
             })
@@ -461,7 +540,10 @@ self.addEventListener("fetch", (event) => {
 
           const netRes = await networkPromise;
           if (netRes) return netRes;
+<<<<<<< HEAD
 
+=======
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           if (url.pathname === "/admin") {
             return (
               (await caches.match("/offline/admin-dashboard")) ||
@@ -531,14 +613,25 @@ self.addEventListener("fetch", (event) => {
             (await caches.match(request));
           if (exactStatic) return exactStatic;
 
+<<<<<<< HEAD
           // 3. Dedicated static route for dynamic item detail routes (served directly without SW redirect)
           if (isPublicItemRoute(url.pathname)) {
             const itemView = await caches.match("/item-view");
             if (itemView) return itemView;
+=======
+          // 3. Dedicated static route for dynamic item detail routes
+          if (isPublicItemRoute(url.pathname)) {
+            const itemId = url.pathname.slice("/item/".length);
+            return Response.redirect(
+              new URL(`/item-view?id=${encodeURIComponent(itemId)}`, url.origin),
+              302
+            );
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           }
 
           const editMatch = url.pathname.match(/^\/admin\/inventory\/([^/]+)\/edit$/);
           if (editMatch?.[1]) {
+<<<<<<< HEAD
             const editView = await caches.match("/admin/item-edit");
             if (editView) return editView;
           }
@@ -548,6 +641,24 @@ self.addEventListener("fetch", (event) => {
               (await caches.match("/admin/item-view")) ||
               (await caches.match("/offline/admin-item"));
             if (adminView) return adminView;
+=======
+            const restoreParam = url.searchParams.get("restore") === "true" ? "&restore=true" : "";
+            return Response.redirect(
+              new URL(
+                `/admin/item-edit?id=${encodeURIComponent(editMatch[1])}${restoreParam}`,
+                url.origin
+              ),
+              302
+            );
+          }
+
+          if (isAdminItemRoute(url.pathname)) {
+            const adminId = url.pathname.slice("/admin/inventory/".length);
+            return Response.redirect(
+              new URL(`/admin/item-view?id=${encodeURIComponent(adminId)}`, url.origin),
+              302
+            );
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           }
 
           // 4. Admin fallback

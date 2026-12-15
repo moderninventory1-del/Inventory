@@ -2,7 +2,11 @@
 // src/components/public/ItemCard.tsx
 // Public inventory card — no box location exposed
 
+<<<<<<< HEAD
 import { memo, useEffect, useState } from "react";
+=======
+import { useEffect, useState } from "react";
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 import Image from "next/image";
 import Link from "next/link";
 import { Tv2 } from "lucide-react";
@@ -20,7 +24,11 @@ interface ItemCardProps {
   isOffline?: boolean;
 }
 
+<<<<<<< HEAD
 function ItemCard({
+=======
+export default function ItemCard({
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   item,
   priority = false,
   isOffline = false,
@@ -115,7 +123,11 @@ function ItemCard({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={offlineThumbState.url}
+<<<<<<< HEAD
                 alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+=======
+                alt={`${item.brand.name} ${item.modelNumber}`}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 style={{
                   position: "absolute",
                   inset: 0,
@@ -177,7 +189,11 @@ function ItemCard({
               ) : (
                 <Image
                   src={networkThumbUrl}
+<<<<<<< HEAD
                   alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+=======
+                  alt={`${item.brand.name} ${item.modelNumber}`}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                   fill
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                   crossOrigin="anonymous"
@@ -258,7 +274,11 @@ function ItemCard({
                   whiteSpace: "nowrap",
                 }}
               >
+<<<<<<< HEAD
                 {item.brand?.name || "Unknown"}
+=======
+                {item.brand.name}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               </span>
               <h3
                 style={{
@@ -313,5 +333,8 @@ function ItemCard({
     </Link>
   );
 }
+<<<<<<< HEAD
 
 export default memo(ItemCard);
+=======
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a

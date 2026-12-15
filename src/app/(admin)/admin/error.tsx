@@ -3,8 +3,12 @@
 // Polished error boundary for Admin dashboard & inventory
 
 import { useEffect } from "react";
+<<<<<<< HEAD
 import Link from "next/link";
 import { AlertCircle, RotateCcw, ArrowLeft } from "lucide-react";
+=======
+import { AlertCircle, RotateCcw } from "lucide-react";
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
 export default function AdminError({
   error,
@@ -82,6 +86,7 @@ export default function AdminError({
           </p>
         </div>
 
+<<<<<<< HEAD
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center", marginTop: "8px" }}>
           <button
             type="button"
@@ -118,6 +123,27 @@ export default function AdminError({
             <span>Back to Inventory</span>
           </Link>
         </div>
+=======
+        <button
+          type="button"
+          onClick={() => reset()}
+          className="btn-primary"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "8px",
+            padding: "10px 22px",
+            fontSize: "13px",
+            fontWeight: 700,
+            borderRadius: "100px",
+            cursor: "pointer",
+            marginTop: "8px",
+          }}
+        >
+          <RotateCcw size={14} />
+          <span>Try Again</span>
+        </button>
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       </div>
     </div>
   );

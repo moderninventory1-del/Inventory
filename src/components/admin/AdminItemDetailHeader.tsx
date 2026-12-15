@@ -42,6 +42,7 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
 
   const handleBack = () => {
     if (typeof window !== "undefined") {
+<<<<<<< HEAD
       let hasSameOriginReferrer = true;
       try {
         if (document.referrer) {
@@ -53,6 +54,13 @@ export default function AdminItemDetailHeader({ item }: AdminItemDetailHeaderPro
       }
 
       if (window.history.length > 1 && hasSameOriginReferrer) {
+=======
+      if (isAdminOfflineLike || (typeof navigator !== "undefined" && !navigator.onLine)) {
+        window.location.assign("/admin/inventory");
+        return;
+      }
+      if (window.history.length > 1) {
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         window.history.back();
         return;
       }

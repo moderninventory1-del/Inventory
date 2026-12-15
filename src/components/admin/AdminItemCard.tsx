@@ -4,7 +4,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+<<<<<<< HEAD
 import { memo, useEffect, useState, useTransition } from "react";
+=======
+import { useEffect, useState, useTransition } from "react";
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 import toast from "react-hot-toast";
 import { Tv2, ChevronDown, ChevronUp, Pencil, Trash2, RotateCcw, Loader2, Eye, MapPin } from "lucide-react";
 import { deleteInventoryItem } from "@/app/actions/inventory";
@@ -29,7 +33,11 @@ interface AdminItemCardProps {
   priority?: boolean;
 }
 
+<<<<<<< HEAD
 function AdminItemCard({
+=======
+export default function AdminItemCard({
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   item,
   showDeleted = false,
   onDelete,
@@ -182,7 +190,11 @@ function AdminItemCard({
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={offlineThumbState.url}
+<<<<<<< HEAD
                 alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+=======
+                alt={`${item.brand.name} ${item.modelNumber}`}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 style={{
                   position: "absolute",
                   inset: 0,
@@ -244,7 +256,11 @@ function AdminItemCard({
               ) : (
                 <Image
                   src={networkThumbUrl}
+<<<<<<< HEAD
                   alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+=======
+                  alt={`${item.brand.name} ${item.modelNumber}`}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                   fill
                   sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                   crossOrigin="anonymous"
@@ -291,7 +307,12 @@ function AdminItemCard({
                   fontWeight: 600,
                   padding: "3px 8px",
                   borderRadius: "100px",
+<<<<<<< HEAD
                   background: "rgba(254, 243, 199, 0.96)",
+=======
+                  background: "rgba(254, 243, 199, 0.92)",
+                  backdropFilter: "blur(6px)",
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                   border: "1px solid rgba(245, 158, 11, 0.35)",
                   color: "#92400e",
                   display: "inline-flex",
@@ -313,7 +334,12 @@ function AdminItemCard({
                 position: "absolute",
                 bottom: "10px",
                 right: "10px",
+<<<<<<< HEAD
                 background: "rgba(0,0,0,0.82)",
+=======
+                background: "rgba(0,0,0,0.72)",
+                backdropFilter: "blur(6px)",
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 padding: "4px 9px",
                 borderRadius: "6px",
                 display: "flex",
@@ -375,7 +401,11 @@ function AdminItemCard({
                   whiteSpace: "nowrap",
                 }}
               >
+<<<<<<< HEAD
                 {item.brand?.name || "Unknown"}
+=======
+                {item.brand.name}
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               </span>
               <h3
                 style={{
@@ -548,5 +578,8 @@ function AdminItemCard({
     </article>
   );
 }
+<<<<<<< HEAD
 
 export default memo(AdminItemCard);
+=======
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a

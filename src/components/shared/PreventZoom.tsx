@@ -50,10 +50,19 @@ export default function PreventZoom() {
       }
     };
 
+<<<<<<< HEAD
     // Attach listeners (keep touch scrolling 100% passive; CSS touch-action handles pinch/double-tap)
     document.addEventListener("gesturestart", handleGesture as any, { passive: false });
     document.addEventListener("gesturechange", handleGesture as any, { passive: false });
     document.addEventListener("gestureend", handleGesture as any, { passive: false });
+=======
+    // Attach listeners
+    document.addEventListener("gesturestart", handleGesture as any, { passive: false });
+    document.addEventListener("gesturechange", handleGesture as any, { passive: false });
+    document.addEventListener("gestureend", handleGesture as any, { passive: false });
+    document.addEventListener("touchmove", handleTouchMove, { passive: false });
+    document.addEventListener("touchend", handleTouchEnd, { passive: false });
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     document.addEventListener("wheel", handleWheel, { passive: false });
     document.addEventListener("keydown", handleKeyDown, { passive: false });
 
@@ -61,6 +70,11 @@ export default function PreventZoom() {
       document.removeEventListener("gesturestart", handleGesture as any);
       document.removeEventListener("gesturechange", handleGesture as any);
       document.removeEventListener("gestureend", handleGesture as any);
+<<<<<<< HEAD
+=======
+      document.removeEventListener("touchmove", handleTouchMove);
+      document.removeEventListener("touchend", handleTouchEnd);
+>>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       document.removeEventListener("wheel", handleWheel);
       document.removeEventListener("keydown", handleKeyDown);
     };
