@@ -2,13 +2,14 @@
 // src/components/public/PublicPageHeader.tsx
 // Premium storefront hero header + sticky search bar that smoothly slides to the top when clicked/focused
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { MapPin, Phone } from "lucide-react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import BrandLogo from "@/components/shared/BrandLogo";
 import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
+import { getPublicSyncMeta } from "@/lib/offline-db";
 
 interface PublicPageHeaderProps {
   brands: { id: string; name: string }[];
@@ -22,10 +23,27 @@ export default function PublicPageHeader({
   const { isFiltering } = useInventoryFilter();
   const {
     isSyncingPublic,
+    publicSyncVersion,
   } = useOfflineSync();
 
-  const [brands] = useState(initialBrands);
-  const [categories] = useState(initialCategories);
+  const [brands, setBrands] = useState(initialBrands);
+  const [categories, setCategories] = useState(initialCategories);
+
+  useEffect(() => {
+    let active = true;
+    getPublicSyncMeta().then((meta) => {
+      if (!active || !meta) return;
+      if (meta.brands?.length > 0 && (initialBrands.length === 0 || publicSyncVersion > 0)) {
+        setBrands(meta.brands);
+      }
+      if (meta.categories?.length > 0 && (initialCategories.length === 0 || publicSyncVersion > 0)) {
+        setCategories(meta.categories);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [publicSyncVersion, initialBrands.length, initialCategories.length]);
 
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);

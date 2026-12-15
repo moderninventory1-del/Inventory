@@ -72,7 +72,6 @@ export default async function AdminInventoryPage({ searchParams }: PageProps) {
 
   const [initialData, brands, boxes, dbCategories] = await Promise.all([
     getInitialAdminInventory(status, search, category, brandId, box, sort),
-<<<<<<< HEAD
     prisma.brand
       .findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })
       .catch(() => []),
@@ -80,11 +79,6 @@ export default async function AdminInventoryPage({ searchParams }: PageProps) {
     prisma.category
       .findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } })
       .catch(() => []),
-=======
-    prisma.brand.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    brandId ? getBoxesForBrand(brandId) : Promise.resolve([]),
-    prisma.category.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   ]);
 
   const categories =

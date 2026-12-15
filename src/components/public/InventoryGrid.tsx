@@ -13,10 +13,7 @@ import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
   getAllPublicItems,
-<<<<<<< HEAD
   getPublicSyncMeta,
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   mergeFreshPublicItems,
   seedPublicItemsIfEmpty,
   type BrandRecord,
@@ -92,11 +89,7 @@ export default function InventoryGrid({
     if (
       activeFiltersKey === initialFiltersKey &&
       initialData.items.length > 0 &&
-<<<<<<< HEAD
       cached?.items &&
-=======
-      cached &&
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       cached.items.length > 0 &&
       cached.items[0]?.id === initialData.items[0]?.id
     ) {
@@ -110,11 +103,7 @@ export default function InventoryGrid({
     if (
       activeFiltersKey === initialFiltersKey &&
       initialData.items.length > 0 &&
-<<<<<<< HEAD
       cached?.items &&
-=======
-      cached &&
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       cached.items.length > 0 &&
       cached.items[0]?.id === initialData.items[0]?.id
     ) {
@@ -123,7 +112,6 @@ export default function InventoryGrid({
     return initialData.nextCursor;
   });
 
-<<<<<<< HEAD
   // Sync server initialData updates safely in useEffect
   const prevInitialDataRef = useRef(initialData);
   useEffect(() => {
@@ -137,17 +125,6 @@ export default function InventoryGrid({
       }
     }
   }, [initialData, filterTrigger.nonce, activeFiltersKey, initialFiltersKey]);
-=======
-  // Sync server initialData updates safely without effect cascades
-  const [syncedInitialData, setSyncedInitialData] = useState(initialData);
-  if (syncedInitialData !== initialData) {
-    setSyncedInitialData(initialData);
-    if (filterTrigger.nonce === 0 && activeFiltersKey === initialFiltersKey) {
-      setItems(initialData.items);
-      setCursor(initialData.nextCursor);
-    }
-  }
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   // Key-scoped pagination flags reset automatically whenever activeFiltersKey changes
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
@@ -166,19 +143,15 @@ export default function InventoryGrid({
   const loadMoreAbortRef = useRef<AbortController | null>(null);
   const filterSeqRef = useRef(0);
   const activeKeyRef = useRef(activeFiltersKey);
-<<<<<<< HEAD
   const cachedDbItemsRef = useRef<PublicInventoryItem[] | null>(null);
   const isCatalogSyncedRef = useRef(false);
   const itemsRef = useRef(items);
   const cursorRef = useRef(cursor);
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   useEffect(() => {
     activeKeyRef.current = activeFiltersKey;
   }, [activeFiltersKey]);
 
-<<<<<<< HEAD
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
@@ -204,17 +177,6 @@ export default function InventoryGrid({
       clearTimeout(timer);
       document.documentElement.style.scrollBehavior = prevBehavior;
     };
-=======
-  const restoreScrollPosition = useCallback((targetY: number) => {
-    if (targetY <= 0) return () => {};
-    isRestoredRef.current = true;
-    const timers = [0, 20, 60, 140, 300].map((delay) =>
-      setTimeout(() => {
-        window.scrollTo({ top: targetY, behavior: "instant" });
-      }, delay)
-    );
-    return () => timers.forEach(clearTimeout);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   }, []);
 
   // Restore scroll position on initial SSR mount when returning from item detail page
@@ -224,14 +186,9 @@ export default function InventoryGrid({
     const isFresh =
       initialData.items.length > 0 &&
       cached &&
-<<<<<<< HEAD
       cached.loadedCount > 0 &&
       (cached.firstItemId === initialData.items[0]?.id ||
         cached.items?.[0]?.id === initialData.items[0]?.id);
-=======
-      cached.items.length > 0 &&
-      cached.items[0]?.id === initialData.items[0]?.id;
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
     if (cached && cached.scrollY > 0 && !isRestoredRef.current && isFresh) {
       return restoreScrollPosition(cached.scrollY);
@@ -251,7 +208,6 @@ export default function InventoryGrid({
         }
       }
 
-<<<<<<< HEAD
       cachedDbItemsRef.current = null;
       const [dbItems, syncMeta] = await Promise.all([
         getAllPublicItems(),
@@ -268,23 +224,13 @@ export default function InventoryGrid({
       }
 
       // Keep restored scroll cache if user just returned with scrollY > 0
-=======
-      const dbItems = await getAllPublicItems();
-      if (cancelled || dbItems.length === 0) return;
-
-      // Keep restored scroll cache if user just returned with scrollY > 0 and same first page
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       const cached = getScrollCache<PublicInventoryItem>(STORAGE_KEY, activeFiltersKey);
       const localResult = searchOfflinePublicItems(dbItems, {
         search: filters.search,
         category: filters.category,
         brandId: filters.brand,
         sort: filters.sort,
-<<<<<<< HEAD
-        limit: Math.max(15, cached?.loadedCount || cached?.items?.length || 15),
-=======
-        limit: Math.max(15, cached?.items.length || 15),
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
+        limit: Math.max(15, itemsRef.current.length, cached?.loadedCount || cached?.items?.length || 15),
       });
 
       if (cancelled) return;
@@ -330,17 +276,10 @@ export default function InventoryGrid({
     // On external sync (browser back / router cache restore), check session cache first
     if (filterTrigger.source === "external" && !hasClientFetchedRef.current) {
       const cached = getScrollCache<PublicInventoryItem>(STORAGE_KEY, activeFiltersKey);
-<<<<<<< HEAD
       if (cached?.items && cached.items.length > 0) {
         Promise.resolve().then(() => {
           if (controller.signal.aborted) return;
           setItems(cached.items!);
-=======
-      if (cached && cached.items.length > 0) {
-        Promise.resolve().then(() => {
-          if (controller.signal.aborted) return;
-          setItems(cached.items);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           setCursor(cached.cursor);
           if (typeof cached.total === "number") {
             setTotalCount(cached.total);
@@ -368,18 +307,11 @@ export default function InventoryGrid({
       }
 
       // 1. Always try local IndexedDB first (instant & works 100% offline)
-<<<<<<< HEAD
       const dbItems = cachedDbItemsRef.current || (await getAllPublicItems());
       if (controller.signal.aborted || seq !== filterSeqRef.current) return;
 
       if (dbItems.length > 0 && (isCatalogSyncedRef.current || !navigator.onLine)) {
         cachedDbItemsRef.current = dbItems;
-=======
-      const dbItems = await getAllPublicItems();
-      if (controller.signal.aborted || seq !== filterSeqRef.current) return;
-
-      if (dbItems.length > 0) {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         const localData = searchOfflinePublicItems(dbItems, {
           search: filters.search,
           category: filters.category,
@@ -480,7 +412,6 @@ export default function InventoryGrid({
       }
       clearTimeout(timer);
       timer = setTimeout(() => {
-<<<<<<< HEAD
         saveScrollCache(
           STORAGE_KEY,
           activeFiltersKey,
@@ -489,10 +420,6 @@ export default function InventoryGrid({
           window.scrollY
         );
       }, 150);
-=======
-        saveScrollCache(STORAGE_KEY, activeFiltersKey, items, cursor, window.scrollY);
-      }, 120);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
@@ -500,11 +427,7 @@ export default function InventoryGrid({
       clearTimeout(timer);
       window.removeEventListener("scroll", handleScroll);
     };
-<<<<<<< HEAD
   }, [activeFiltersKey, isFiltering, filterError]);
-=======
-  }, [activeFiltersKey, items, cursor, isFiltering, filterError]);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   const loadMore = useCallback(async () => {
     if (!cursor || isLoadingMore || isFiltering || filterError) return;
@@ -520,13 +443,8 @@ export default function InventoryGrid({
     setLoadMoreErrorKey(null);
 
     try {
-<<<<<<< HEAD
       // 1. Paginate directly from cached IndexedDB catalog when populated
       const dbItems = cachedDbItemsRef.current || (await getAllPublicItems());
-=======
-      // 1. Paginate directly from IndexedDB when local DB is populated
-      const dbItems = await getAllPublicItems();
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       if (
         controller.signal.aborted ||
         activeKeyRef.current !== startKey ||
@@ -535,22 +453,14 @@ export default function InventoryGrid({
         return;
       }
 
-<<<<<<< HEAD
       if (dbItems.length > 0 && (isCatalogSyncedRef.current || !navigator.onLine)) {
         cachedDbItemsRef.current = dbItems;
-=======
-      if (dbItems.length > 0) {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         const localData = searchOfflinePublicItems(dbItems, {
           search: filters.search,
           category: filters.category,
           brandId: filters.brand,
           sort: filters.sort,
-<<<<<<< HEAD
           cursor: /^\d+$/.test(cursor) ? cursor : String(itemsRef.current.length),
-=======
-          cursor: /^\d+$/.test(cursor) ? cursor : String(items.length),
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           limit: 15,
         });
 
@@ -589,7 +499,9 @@ export default function InventoryGrid({
       }
 
       setItems((prev) => {
-        const nextItems = [...prev, ...data.items];
+        const existingIds = new Set(prev.map((i) => i.id));
+        const uniqueNext = data.items.filter((i) => !existingIds.has(i.id));
+        const nextItems = [...prev, ...uniqueNext];
         saveScrollCache(STORAGE_KEY, startKey, nextItems, data.nextCursor, window.scrollY);
         return nextItems;
       });
@@ -614,10 +526,6 @@ export default function InventoryGrid({
     filters.brand,
     filters.sort,
     activeFiltersKey,
-<<<<<<< HEAD
-=======
-    items.length,
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   ]);
 
   // IntersectionObserver: triggers loadMore when 10th item or bottom sentinel comes into view
@@ -768,13 +676,8 @@ export default function InventoryGrid({
           <div
             key={item.id}
             ref={i === triggerIndex ? triggerRef : undefined}
-<<<<<<< HEAD
             className={i < 15 ? "inventory-card-item animate-fade-in" : "inventory-card-item"}
             style={i < 15 ? { animationDelay: `${Math.min(i, 6) * 40}ms` } : undefined}
-=======
-            className="animate-fade-in"
-            style={{ animationDelay: `${Math.min(i % 15, 6) * 40}ms` }}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           >
             <ItemCard
               item={item}

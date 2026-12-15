@@ -76,11 +76,7 @@ export default function AdminItemDetailClient({
   const params = useParams();
   const searchParams = useSearchParams();
   const searchId = searchParams?.get("id");
-<<<<<<< HEAD
   const { isOnline } = useOfflineSync();
-=======
-  const { isOnline, isAdminOfflineLike } = useOfflineSync();
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
@@ -114,10 +110,6 @@ export default function AdminItemDetailClient({
 
       if (
         !initialItem &&
-<<<<<<< HEAD
-=======
-        !(foundLocal && isAdminOfflineLike) &&
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         (typeof navigator === "undefined" || navigator.onLine)
       ) {
         const controller = new AbortController();
@@ -148,21 +140,13 @@ export default function AdminItemDetailClient({
     return () => {
       cancelled = true;
     };
-<<<<<<< HEAD
   }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
-=======
-  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline, isAdminOfflineLike]);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-<<<<<<< HEAD
     if (isOnline) {
-=======
-    if (isOnline && !isAdminOfflineLike) {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       recordOpenedItem("admin", item).then(() => {
         if (active) setSavedOffline(true);
       });
@@ -173,21 +157,13 @@ export default function AdminItemDetailClient({
     }
 
     if (typeof document !== "undefined") {
-<<<<<<< HEAD
       document.title = `${item.brand?.name || "Unknown"} ${item.modelNumber} | Admin Details`;
-=======
-      document.title = `${item.brand.name} ${item.modelNumber} | Admin Details`;
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     }
 
     return () => {
       active = false;
     };
-<<<<<<< HEAD
   }, [item, isOnline]);
-=======
-  }, [item, isOnline, isAdminOfflineLike]);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   if (isLoading && !item) {
     return (
@@ -288,19 +264,11 @@ export default function AdminItemDetailClient({
             itemId={item.id}
             frontImage={item.frontImage}
             backImage={item.backImage}
-<<<<<<< HEAD
             altText={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
             brandName={item.brand?.name || "Unknown"}
             modelNumber={item.modelNumber}
             category={item.category}
             isOffline={!isOnline}
-=======
-            altText={`${item.brand.name} ${item.modelNumber}`}
-            brandName={item.brand.name}
-            modelNumber={item.modelNumber}
-            category={item.category}
-            isOffline={isAdminOfflineLike}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
           />
         </section>
 
@@ -329,11 +297,7 @@ export default function AdminItemDetailClient({
                     </span>
                   )}
                 </div>
-<<<<<<< HEAD
                 <h1 className="item-title">{item.brand?.name || "Unknown"}</h1>
-=======
-                <h1 className="item-title">{item.brand.name}</h1>
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 <div className="model-pill">
                   <span className="model-label">Model</span>
                   <span className="model-value">{item.modelNumber}</span>
@@ -360,11 +324,7 @@ export default function AdminItemDetailClient({
 
               <Link
                 href={
-<<<<<<< HEAD
                   isOnline
-=======
-                  !isAdminOfflineLike
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                     ? `/admin/inventory/${item.id}/edit`
                     : `/admin/item-edit?id=${encodeURIComponent(item.id)}`
                 }
@@ -384,11 +344,7 @@ export default function AdminItemDetailClient({
 
             <AdminWhatsAppShare
               id={item.id}
-<<<<<<< HEAD
               brand={item.brand?.name || "Unknown"}
-=======
-              brand={item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               modelNumber={item.modelNumber}
               category={item.category}
               boxLocation={item.boxLocation}
@@ -401,11 +357,7 @@ export default function AdminItemDetailClient({
               initialRemarks={item.notSureRemarks}
               initialNotSureAt={item.notSureAt}
               modelNumber={item.modelNumber}
-<<<<<<< HEAD
               brand={item.brand?.name || "Unknown"}
-=======
-              brand={item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               boxLocation={item.boxLocation}
             />
           </div>
@@ -428,11 +380,7 @@ export default function AdminItemDetailClient({
               <SpecRow
                 icon={<Tv2 size={15} />}
                 label="Brand"
-<<<<<<< HEAD
                 value={item.brand?.name || "Unknown"}
-=======
-                value={item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               />
               <SpecRow
                 icon={<Package size={15} />}

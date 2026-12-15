@@ -29,13 +29,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     const status   = searchParams.get("status")?.trim()   ?? "active"; // active | deleted | all
     const sort     = searchParams.get("sort") === "oldest" ? "oldest" : "latest";
     const cursor   = searchParams.get("cursor")            ?? undefined;
-<<<<<<< HEAD
     const limitRaw = parseInt(searchParams.get("limit")   ?? String(DEFAULT_LIMIT), 10);
     const limit    = Math.min(Math.max(1, Number.isFinite(limitRaw) ? limitRaw : DEFAULT_LIMIT), MAX_LIMIT);
-=======
-    const limitRaw = parseInt(searchParams.get("limit")   ?? String(DEFAULT_LIMIT));
-    const limit    = Math.min(Math.max(1, limitRaw), MAX_LIMIT);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
     const response = await searchAdminInventory({
       search,

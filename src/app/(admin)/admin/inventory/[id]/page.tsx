@@ -43,10 +43,7 @@ export default async function AdminItemDetailPage({ params }: PageProps) {
   const { id } = await params;
 
   let item = null;
-<<<<<<< HEAD
   let dbFailed = false;
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   try {
     item = await prisma.inventoryItem.findUnique({
       where: { id },
@@ -70,7 +67,6 @@ export default async function AdminItemDetailPage({ params }: PageProps) {
       },
     });
   } catch (err) {
-<<<<<<< HEAD
     dbFailed = true;
     console.error(`[AdminItemDetailPage] Error fetching item ${id}:`, err);
   }
@@ -81,17 +77,6 @@ export default async function AdminItemDetailPage({ params }: PageProps) {
     <AdminItemDetailClient
       itemId={id}
       initialItem={(item as unknown as InventoryItem) || null}
-=======
-    console.error(`[AdminItemDetailPage] Error fetching item ${id}:`, err);
-  }
-
-  if (!item) notFound();
-
-  return (
-    <AdminItemDetailClient
-      itemId={item.id}
-      initialItem={item as unknown as InventoryItem}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     />
   );
 }

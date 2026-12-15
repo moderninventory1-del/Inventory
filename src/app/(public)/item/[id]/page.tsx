@@ -50,7 +50,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ItemDetailPage({ params }: PageProps) {
   const { id } = await params;
 
-<<<<<<< HEAD
   let item = null;
   let dbFailed = false;
   try {
@@ -80,30 +79,6 @@ export default async function ItemDetailPage({ params }: PageProps) {
     <ItemDetailClient
       itemId={id}
       initialItem={(item as PublicInventoryItem) || null}
-=======
-  const item = await prisma.inventoryItem.findUnique({
-    where: { id, isDeleted: false },
-    select: {
-      id: true,
-      modelNumber: true,
-      brandId: true,
-      brand: { select: { id: true, name: true } },
-      category: true,
-      description: true,
-      frontImage: true,
-      backImage: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  });
-
-  if (!item) notFound();
-
-  return (
-    <ItemDetailClient
-      itemId={item.id}
-      initialItem={item as PublicInventoryItem}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     />
   );
 }

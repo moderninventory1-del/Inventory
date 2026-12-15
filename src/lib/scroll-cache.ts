@@ -3,23 +3,16 @@
 
 export interface InventoryScrollCache<T> {
   cacheKey: string;
-<<<<<<< HEAD
   loadedCount: number;
   firstItemId?: string;
   items?: T[];
-=======
-  items: T[];
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   cursor: string | null;
   scrollY: number;
   total?: number;
 }
 
-<<<<<<< HEAD
 const MAX_FALLBACK_CACHED_ITEMS = 30;
 
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 export function getScrollCache<T>(
   storageKey: string,
   currentKey: string
@@ -32,7 +25,6 @@ export function getScrollCache<T>(
     if (
       data &&
       data.cacheKey === currentKey &&
-<<<<<<< HEAD
       (data.loadedCount > 0 || (Array.isArray(data.items) && data.items.length > 0))
     ) {
       return {
@@ -40,12 +32,6 @@ export function getScrollCache<T>(
         loadedCount:
           data.loadedCount || (Array.isArray(data.items) ? data.items.length : 0),
       };
-=======
-      Array.isArray(data.items) &&
-      data.items.length > 0
-    ) {
-      return data;
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     }
   } catch {
     // If parsing fails or storage restricted
@@ -53,11 +39,7 @@ export function getScrollCache<T>(
   return null;
 }
 
-<<<<<<< HEAD
 export function saveScrollCache<T extends { id?: string }>(
-=======
-export function saveScrollCache<T>(
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   storageKey: string,
   cacheKey: string,
   items: T[],
@@ -69,14 +51,10 @@ export function saveScrollCache<T>(
   try {
     const data: InventoryScrollCache<T> = {
       cacheKey,
-<<<<<<< HEAD
       loadedCount: items.length,
       firstItemId: items[0]?.id,
       // Only store a small fallback slice for non-IndexedDB initial render; IndexedDB handles full lists
       ...(items.length <= MAX_FALLBACK_CACHED_ITEMS ? { items } : {}),
-=======
-      items,
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       cursor,
       scrollY: Math.max(0, Math.round(scrollY)),
       ...(typeof total === "number" ? { total } : {}),

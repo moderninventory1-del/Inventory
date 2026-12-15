@@ -96,7 +96,6 @@ export default function SearchFilterBar({
     isFocused || Boolean(searchValue) || (holdSearchWhileDropdownOpen && openDropdown !== null);
 
   // Sync local search input only when context search changes externally (Reset, Clear, Back, etc.)
-<<<<<<< HEAD
   const prevContextSearchRef = useRef(filters.search);
   useEffect(() => {
     if (prevContextSearchRef.current !== filters.search) {
@@ -104,13 +103,6 @@ export default function SearchFilterBar({
       setSearchValue(filters.search);
     }
   }, [filters.search]);
-=======
-  const [syncedContextSearch, setSyncedContextSearch] = useState(filters.search);
-  if (syncedContextSearch !== filters.search) {
-    setSyncedContextSearch(filters.search);
-    setSearchValue(filters.search);
-  }
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   // Skip redundant /api/admin/boxes call on mount when SSR already supplied initialBoxes for initial brand
   const skipInitialBoxFetchRef = useRef(

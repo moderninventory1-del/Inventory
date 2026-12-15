@@ -9,12 +9,9 @@ const DB_NAME = "ModernElectronicsOfflineDB";
 const DB_VERSION = 3;
 export const MAX_OPENED_ITEMS = 10;
 export const MAX_OFFLINE_ACTIVITIES = 50;
-<<<<<<< HEAD
-export const MAX_THUMBNAILS = 400;
-export const MAX_THUMBNAIL_BYTES = 40 * 1024 * 1024;
+export const MAX_THUMBNAILS = 500;
+export const MAX_THUMBNAIL_BYTES = 50 * 1024 * 1024;
 const MAX_CONCURRENT_THUMB_SAVES = 2;
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
 export interface BrandRecord {
   id: string;
@@ -214,7 +211,6 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-<<<<<<< HEAD
 function isQuotaExceededError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { name?: string; code?: number };
@@ -295,8 +291,6 @@ async function withQuotaRetry<T>(operation: () => Promise<T>): Promise<T> {
   }
 }
 
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 // ─── Public Inventory Store Helpers ──────────────────────────────────────────
 
 export async function getAllPublicItems(): Promise<PublicInventoryItem[]> {
@@ -360,7 +354,6 @@ export async function replacePublicDatabase(
   lastSyncedAt: string
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
-<<<<<<< HEAD
   await withQuotaRetry(async () => {
     const db = await openOfflineDb();
     const tx = db.transaction(["publicItems", "meta"], "readwrite");
@@ -382,27 +375,6 @@ export async function replacePublicDatabase(
     metaStore.put(meta);
     await txDone(tx);
   });
-=======
-  const db = await openOfflineDb();
-  const tx = db.transaction(["publicItems", "meta"], "readwrite");
-  const itemStore = tx.objectStore("publicItems");
-  const metaStore = tx.objectStore("meta");
-
-  itemStore.clear();
-  for (const item of items) {
-    itemStore.put(item);
-  }
-
-  const meta: PublicSyncMeta = {
-    key: "publicSync",
-    brands,
-    categories,
-    lastSyncedAt,
-    totalActive: items.length,
-  };
-  metaStore.put(meta);
-  await txDone(tx);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 }
 
 export async function applyPublicDelta(
@@ -414,7 +386,6 @@ export async function applyPublicDelta(
   totalActive: number
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
-<<<<<<< HEAD
   await withQuotaRetry(async () => {
     const db = await openOfflineDb();
     const tx = db.transaction(["publicItems", "meta", "itemThumbnails"], "readwrite");
@@ -440,31 +411,6 @@ export async function applyPublicDelta(
     metaStore.put(meta);
     await txDone(tx);
   });
-=======
-  const db = await openOfflineDb();
-  const tx = db.transaction(["publicItems", "meta", "itemThumbnails"], "readwrite");
-  const itemStore = tx.objectStore("publicItems");
-  const metaStore = tx.objectStore("meta");
-  const thumbStore = tx.objectStore("itemThumbnails");
-
-  for (const id of deletedIds) {
-    itemStore.delete(id);
-    thumbStore.delete(id);
-  }
-  for (const item of upsertedItems) {
-    itemStore.put(item);
-  }
-
-  const meta: PublicSyncMeta = {
-    key: "publicSync",
-    brands,
-    categories,
-    lastSyncedAt,
-    totalActive,
-  };
-  metaStore.put(meta);
-  await txDone(tx);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 }
 
 export async function seedPublicItemsIfEmpty(
@@ -592,7 +538,6 @@ export async function replaceAdminDatabase(
   lastSyncedAt: string
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
-<<<<<<< HEAD
   await withQuotaRetry(async () => {
     const db = await openOfflineDb();
     const tx = db.transaction(["adminItems", "meta"], "readwrite");
@@ -614,27 +559,6 @@ export async function replaceAdminDatabase(
     metaStore.put(meta);
     await txDone(tx);
   });
-=======
-  const db = await openOfflineDb();
-  const tx = db.transaction(["adminItems", "meta"], "readwrite");
-  const itemStore = tx.objectStore("adminItems");
-  const metaStore = tx.objectStore("meta");
-
-  itemStore.clear();
-  for (const item of items) {
-    itemStore.put(item);
-  }
-
-  const meta: AdminSyncMeta = {
-    key: "adminSync",
-    brands,
-    categories,
-    lastSyncedAt,
-    totalCount: items.length,
-  };
-  metaStore.put(meta);
-  await txDone(tx);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 }
 
 export async function applyAdminDelta(
@@ -645,7 +569,6 @@ export async function applyAdminDelta(
   totalCount: number
 ): Promise<void> {
   if (!isIndexedDBAvailable()) return;
-<<<<<<< HEAD
   await withQuotaRetry(async () => {
     const db = await openOfflineDb();
     const tx = db.transaction(["adminItems", "meta"], "readwrite");
@@ -666,26 +589,6 @@ export async function applyAdminDelta(
     metaStore.put(meta);
     await txDone(tx);
   });
-=======
-  const db = await openOfflineDb();
-  const tx = db.transaction(["adminItems", "meta"], "readwrite");
-  const itemStore = tx.objectStore("adminItems");
-  const metaStore = tx.objectStore("meta");
-
-  for (const item of upsertedItems) {
-    itemStore.put(item);
-  }
-
-  const meta: AdminSyncMeta = {
-    key: "adminSync",
-    brands,
-    categories,
-    lastSyncedAt,
-    totalCount,
-  };
-  metaStore.put(meta);
-  await txDone(tx);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 }
 
 export async function seedAdminItemsIfEmpty(
@@ -961,7 +864,6 @@ export async function recordOpenedItem(
         url: string;
       }> = [];
 
-<<<<<<< HEAD
       const frontFullUrl = getOptimizedImageUrl(item.frontImage, {
         width: 1400,
         quality: "auto:good",
@@ -975,24 +877,12 @@ export async function recordOpenedItem(
       }
       if (frontFullUrl) {
         variantsToSave.push({ variant: "front_full", url: frontFullUrl });
-=======
-      if (frontDetailUrl) {
-        variantsToSave.push({ variant: "front_detail", url: frontDetailUrl });
-      }
-      if (item.frontImage) {
-        variantsToSave.push({ variant: "front_full", url: item.frontImage });
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       }
       if (backDetailUrl) {
         variantsToSave.push({ variant: "back_detail", url: backDetailUrl });
       }
-<<<<<<< HEAD
       if (backFullUrl) {
         variantsToSave.push({ variant: "back_full", url: backFullUrl });
-=======
-      if (item.backImage) {
-        variantsToSave.push({ variant: "back_full", url: item.backImage });
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       }
 
       // Check which variants aren't already cached with the same URL
@@ -1008,7 +898,6 @@ export async function recordOpenedItem(
           const fetched = await fetchImageAsArrayBuffer(url);
           if (!fetched) return;
 
-<<<<<<< HEAD
           await withQuotaRetry(async () => {
             const db2 = await openOfflineDb();
             const photoTx = db2.transaction("itemPhotos", "readwrite");
@@ -1023,20 +912,6 @@ export async function recordOpenedItem(
             } satisfies StoredPhotoRecord);
             await txDone(photoTx);
           });
-=======
-          const db2 = await openOfflineDb();
-          const photoTx = db2.transaction("itemPhotos", "readwrite");
-          photoTx.objectStore("itemPhotos").put({
-            key: `${item.id}:${variant}`,
-            itemId: item.id,
-            variant,
-            url,
-            buffer: fetched.buffer,
-            mimeType: fetched.mimeType,
-            savedAt: Date.now(),
-          } satisfies StoredPhotoRecord);
-          await txDone(photoTx);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         })
       );
     }
@@ -1257,7 +1132,6 @@ export async function ensureInitialTop10Cached(
   } catch {}
 }
 
-<<<<<<< HEAD
 // ─── Bounded LRU Card Thumbnails (Capped & Quota-Safe) ─────────────────────
 
 const inFlightThumbSaves = new Set<string>();
@@ -1266,15 +1140,6 @@ let activeThumbSaves = 0;
 /**
  * Persists an accessed product card thumbnail into IndexedDB `itemThumbnails`
  * with strict LRU eviction (MAX_THUMBNAILS / MAX_THUMBNAIL_BYTES) and quota-retry protection.
-=======
-// ─── Unlimited Accessed Card Thumbnails (Never Pruned by 10-Item Limit) ─────
-
-const inFlightThumbSaves = new Set<string>();
-
-/**
- * Persists an accessed product card thumbnail (w=500) into IndexedDB `itemThumbnails`.
- * Deduplicated and uses cache: "force-cache" so it reads from browser/SW cache with 0 extra network cost.
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
  */
 export async function saveItemThumbnail(
   itemId: string,
@@ -1285,21 +1150,14 @@ export async function saveItemThumbnail(
     !itemId ||
     !thumbUrl ||
     (typeof navigator !== "undefined" && !navigator.onLine) ||
-<<<<<<< HEAD
     inFlightThumbSaves.has(itemId) ||
     activeThumbSaves >= MAX_CONCURRENT_THUMB_SAVES
-=======
-    inFlightThumbSaves.has(itemId)
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   ) {
     return;
   }
 
   inFlightThumbSaves.add(itemId);
-<<<<<<< HEAD
   activeThumbSaves += 1;
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   try {
     const db = await openOfflineDb();
     const readTx = db.transaction("itemThumbnails", "readonly");
@@ -1311,7 +1169,6 @@ export async function saveItemThumbnail(
       return;
     }
 
-<<<<<<< HEAD
     await checkStorageHeadroom();
 
     const fetched = await fetchImageAsArrayBuffer(thumbUrl);
@@ -1335,24 +1192,6 @@ export async function saveItemThumbnail(
     // Ignore transient / quota errors
   } finally {
     activeThumbSaves = Math.max(0, activeThumbSaves - 1);
-=======
-    const fetched = await fetchImageAsArrayBuffer(thumbUrl);
-    if (!fetched) return;
-
-    const db2 = await openOfflineDb();
-    const writeTx = db2.transaction("itemThumbnails", "readwrite");
-    writeTx.objectStore("itemThumbnails").put({
-      itemId,
-      url: thumbUrl,
-      buffer: fetched.buffer,
-      mimeType: fetched.mimeType,
-      savedAt: Date.now(),
-    } satisfies StoredThumbnailRecord);
-    await txDone(writeTx);
-  } catch {
-    // Ignore transient errors
-  } finally {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     inFlightThumbSaves.delete(itemId);
   }
 }
@@ -1410,7 +1249,6 @@ export async function getOfflineThumbnailObjectUrl(itemId: string): Promise<{
 
     const blob = new Blob([rec.buffer], { type: rec.mimeType || "image/jpeg" });
     createdUrl = URL.createObjectURL(blob);
-<<<<<<< HEAD
 
     // Touch savedAt asynchronously for LRU freshness
     try {
@@ -1421,8 +1259,6 @@ export async function getOfflineThumbnailObjectUrl(itemId: string): Promise<{
       } satisfies StoredThumbnailRecord);
     } catch {}
 
-=======
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     return { url: createdUrl, revoke };
   } catch {
     revoke();

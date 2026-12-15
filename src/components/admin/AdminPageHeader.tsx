@@ -2,12 +2,13 @@
 // src/components/admin/AdminPageHeader.tsx
 // Interactive admin inventory header with slide-up collapse and sticky docked search bar
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import SearchFilterBar from "@/components/shared/SearchFilterBar";
 import MobileMenuButton from "@/components/admin/MobileMenuButton";
 import SyncStatusIndicator from "@/components/shared/SyncStatusIndicator";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
+import { getAdminSyncMeta } from "@/lib/offline-db";
 
 interface AdminPageHeaderProps {
   totalCount?: number;
@@ -28,8 +29,24 @@ export default function AdminPageHeader({
     adminSyncVersion,
   } = useOfflineSync();
 
-  const [brands] = useState(initialBrands);
-  const [categories] = useState(initialCategories);
+  const [brands, setBrands] = useState(initialBrands);
+  const [categories, setCategories] = useState(initialCategories);
+
+  useEffect(() => {
+    let active = true;
+    getAdminSyncMeta().then((meta) => {
+      if (!active || !meta) return;
+      if (meta.brands?.length > 0 && (initialBrands.length === 0 || adminSyncVersion > 0)) {
+        setBrands(meta.brands);
+      }
+      if (meta.categories?.length > 0 && (initialCategories.length === 0 || adminSyncVersion > 0)) {
+        setCategories(meta.categories);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [adminSyncVersion, initialBrands.length, initialCategories.length]);
 
   const [isSearchActive, setIsSearchActive] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);

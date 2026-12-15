@@ -25,7 +25,6 @@ export default function BackButton({
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     if (typeof window !== "undefined") {
-<<<<<<< HEAD
       let hasSameOriginReferrer = true;
       try {
         if (document.referrer) {
@@ -42,14 +41,6 @@ export default function BackButton({
         return;
       }
       // Fallback if accessed via direct URL or external link
-=======
-      // Trigger native browser history traversal (identical to mobile hardware/swipe back button)
-      if (window.history.length > 1) {
-        window.history.back();
-        return;
-      }
-      // Fallback if accessed via direct URL
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       router.push(fallbackHref);
     }
   };

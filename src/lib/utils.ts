@@ -18,16 +18,11 @@ export function cn(...inputs: ClassValue[]): string {
 /**
  * Format a date to a readable string.
  */
-<<<<<<< HEAD
 export function formatDate(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleDateString("en-IN", {
-=======
-export function formatDate(date: Date | string): string {
-  return new Date(date).toLocaleDateString("en-IN", {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -37,15 +32,10 @@ export function formatDate(date: Date | string): string {
 /**
  * Format date & time to a readable string (e.g., "04 Sep 2026, 04:20 PM").
  */
-<<<<<<< HEAD
 export function formatDateTime(date: Date | string | null | undefined): string {
   if (!date) return "—";
   const d = new Date(date);
   if (Number.isNaN(d.getTime())) return "—";
-=======
-export function formatDateTime(date: Date | string): string {
-  const d = new Date(date);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   return d.toLocaleDateString("en-IN", {
     day: "2-digit",
     month: "short",

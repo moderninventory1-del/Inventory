@@ -76,11 +76,7 @@ export default function ItemDetailClient({
   const params = useParams();
   const searchParams = useSearchParams();
   const searchId = searchParams?.get("id");
-<<<<<<< HEAD
   const { isOnline } = useOfflineSync();
-=======
-  const { isOnline, isPublicOfflineLike } = useOfflineSync();
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   const isHydrated = useIsHydrated();
 
   const resolvedId = isHydrated
@@ -114,16 +110,9 @@ export default function ItemDetailClient({
         }
       }
 
-<<<<<<< HEAD
       // 2. If online, fetch freshest details from API
       if (
         !initialItem &&
-=======
-      // 2. If online (and not skipping during sync when local found), fetch freshest details from API
-      if (
-        !initialItem &&
-        !(foundLocal && isPublicOfflineLike) &&
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
         (typeof navigator === "undefined" || navigator.onLine)
       ) {
         const controller = new AbortController();
@@ -156,22 +145,14 @@ export default function ItemDetailClient({
     return () => {
       cancelled = true;
     };
-<<<<<<< HEAD
   }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline]);
-=======
-  }, [resolvedId, itemId, params?.id, searchId, initialItem, isOnline, isPublicOfflineLike]);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   // Persist into Last 10 Opened Items + download front/back photos into IndexedDB (only when online!)
   useEffect(() => {
     if (!item) return;
     let active = true;
 
-<<<<<<< HEAD
     if (isOnline) {
-=======
-    if (isOnline && !isPublicOfflineLike) {
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
       recordOpenedItem("public", item).then(() => {
         if (active) setSavedOffline(true);
       });
@@ -184,21 +165,13 @@ export default function ItemDetailClient({
     }
 
     if (typeof document !== "undefined") {
-<<<<<<< HEAD
       document.title = `${item.brand?.name || "Unknown"} ${item.modelNumber} — ${item.category} | Modern Electronics`;
-=======
-      document.title = `${item.brand.name} ${item.modelNumber} — ${item.category} | Modern Electronics`;
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     }
 
     return () => {
       active = false;
     };
-<<<<<<< HEAD
   }, [item, isOnline]);
-=======
-  }, [item, isOnline, isPublicOfflineLike]);
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   if (isLoading && !item) {
     return <ItemDetailLoading />;
@@ -274,11 +247,7 @@ export default function ItemDetailClient({
             <Link href="/" className="crumb-link">Home</Link>
             <span className="crumb-sep">/</span>
             <Link href={`/?brand=${encodeURIComponent(item.brand.id)}`} className="crumb-link">
-<<<<<<< HEAD
               {item.brand?.name || "Unknown"}
-=======
-              {item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
             </Link>
             <span className="crumb-sep">/</span>
             <span className="crumb-current">{item.modelNumber}</span>
@@ -294,19 +263,11 @@ export default function ItemDetailClient({
                 itemId={item.id}
                 frontImage={item.frontImage}
                 backImage={item.backImage}
-<<<<<<< HEAD
                 altText={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
                 brandName={item.brand?.name || "Unknown"}
                 modelNumber={item.modelNumber}
                 category={item.category}
                 isOffline={!isOnline}
-=======
-                altText={`${item.brand.name} ${item.modelNumber}`}
-                brandName={item.brand.name}
-                modelNumber={item.modelNumber}
-                category={item.category}
-                isOffline={isPublicOfflineLike}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
               />
 
               <div className="gallery-hint">
@@ -344,11 +305,7 @@ export default function ItemDetailClient({
                 </div>
               </div>
 
-<<<<<<< HEAD
               <h1 className="hero-brand-name">{item.brand?.name || "Unknown"}</h1>
-=======
-              <h1 className="hero-brand-name">{item.brand.name}</h1>
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
               <div className="model-number-display">
                 <span className="model-tag-label">Model No.</span>
@@ -375,11 +332,7 @@ export default function ItemDetailClient({
                 <SpecItem
                   icon={<Tv2 size={15} />}
                   label="Brand"
-<<<<<<< HEAD
                   value={item.brand?.name || "Unknown"}
-=======
-                  value={item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 />
                 <SpecItem
                   icon={<Cpu size={15} />}
@@ -426,11 +379,7 @@ export default function ItemDetailClient({
 
               <ShareButtons
                 id={item.id}
-<<<<<<< HEAD
                 brand={item.brand?.name || "Unknown"}
-=======
-                brand={item.brand.name}
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
                 modelNumber={item.modelNumber}
                 category={item.category}
               />

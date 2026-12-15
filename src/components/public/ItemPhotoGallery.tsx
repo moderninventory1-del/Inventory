@@ -149,16 +149,11 @@ export default function ItemPhotoGallery({
     };
   }, [itemId, frontImage, backImage]);
 
-<<<<<<< HEAD
   // Lock body scroll when open and close cleanly on browser Back
-=======
-  // Lock body scroll when open
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
   useEffect(() => {
     if (!isOpen) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-<<<<<<< HEAD
 
     const handlePopState = () => {
       setIsOpen(false);
@@ -173,10 +168,6 @@ export default function ItemPhotoGallery({
     return () => {
       document.body.style.overflow = prev;
       window.removeEventListener("popstate", handlePopState);
-=======
-    return () => {
-      document.body.style.overflow = prev;
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
     };
   }, [isOpen]);
 

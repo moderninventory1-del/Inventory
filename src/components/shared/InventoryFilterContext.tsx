@@ -247,7 +247,6 @@ export function InventoryFilterProvider({
   const expectedUrlQueryRef = useRef<string>(initialUrlQuery);
 
   // Sync if server component props change directly (e.g. router.refresh() or RSC link nav)
-<<<<<<< HEAD
   const prevInitialKeyRef = useRef(initialFiltersKey);
   const prevInitialTotalRef = useRef(initialTotal);
   useEffect(() => {
@@ -267,25 +266,6 @@ export function InventoryFilterProvider({
       setTotalCount(initialTotal);
     }
   }, [initialFiltersKey, initialTotal, normalizedInitial]);
-=======
-  const [syncedInitialKey, setSyncedInitialKey] = useState(initialFiltersKey);
-  const [syncedInitialTotal, setSyncedInitialTotal] = useState(initialTotal);
-  if (syncedInitialKey !== initialFiltersKey) {
-    setSyncedInitialKey(initialFiltersKey);
-    setSyncedInitialTotal(initialTotal);
-    setFilters(normalizedInitial);
-    setTotalCount(initialTotal);
-    setFilterError(false);
-    setIsFiltering(false);
-    setFilterTrigger({ nonce: 0, source: "initial" });
-  } else if (
-    syncedInitialTotal !== initialTotal &&
-    buildFilterKey(filters) === initialFiltersKey
-  ) {
-    setSyncedInitialTotal(initialTotal);
-    setTotalCount(initialTotal);
-  }
->>>>>>> 8ff17e1962f627b9f7ead2a6b440b82132f8710a
 
   const handleExternalSync = useCallback((nextFilters: InventoryFilterState) => {
     filtersRef.current = nextFilters;

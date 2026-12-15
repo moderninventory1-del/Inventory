@@ -100,7 +100,7 @@ export async function searchPublicInventory({
         where,
         take: limit + 1,
         ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-        orderBy: { createdAt: sortDirection },
+        orderBy: [{ createdAt: sortDirection }, { id: sortDirection }],
         select: {
           id: true,
           modelNumber: true,
@@ -186,7 +186,7 @@ export async function searchPublicInventory({
     FROM "InventoryItem" i
     LEFT JOIN "Brand" b ON i."brandId" = b.id
     WHERE ${conditions.join(" AND ")}
-    ORDER BY rank ASC, i."createdAt" ${sort === "oldest" ? "ASC" : "DESC"}
+    ORDER BY rank ASC, i."createdAt" ${sort === "oldest" ? "ASC" : "DESC"}, i.id ${sort === "oldest" ? "ASC" : "DESC"}
     LIMIT ${limit + 1} OFFSET ${offset};
   `;
 
@@ -270,8 +270,9 @@ export async function searchAdminInventory({
             { deletedAt: sortDirection },
             { updatedAt: sortDirection },
             { createdAt: sortDirection },
+            { id: sortDirection },
           ]
-        : [{ createdAt: sortDirection }];
+        : [{ createdAt: sortDirection }, { id: sortDirection }];
 
     const [total, rawItems] = await Promise.all([
       cursor ? Promise.resolve(undefined) : prisma.inventoryItem.count({ where }),
@@ -394,7 +395,7 @@ export async function searchAdminInventory({
       status === "deleted"
         ? `COALESCE(i."deletedAt", i."updatedAt", i."createdAt") ${sort === "oldest" ? "ASC" : "DESC"}`
         : `i."createdAt" ${sort === "oldest" ? "ASC" : "DESC"}`
-    }
+    }, i.id ${sort === "oldest" ? "ASC" : "DESC"}
     LIMIT ${limit + 1} OFFSET ${offset};
   `;
 

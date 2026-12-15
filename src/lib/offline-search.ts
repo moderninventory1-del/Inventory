@@ -167,9 +167,10 @@ export function searchOfflinePublicItems(
   });
 
   if (!effectiveSearch || !regex) {
-    filtered = [...filtered].sort(
-      (a, b) => (toTimestamp(a.createdAt) - toTimestamp(b.createdAt)) * sortMultiplier
-    );
+    filtered = [...filtered].sort((a, b) => {
+      const diff = (toTimestamp(a.createdAt) - toTimestamp(b.createdAt)) * sortMultiplier;
+      return diff !== 0 ? diff : a.id.localeCompare(b.id) * sortMultiplier;
+    });
   } else {
     const alphaQuery = toAlpha(effectiveSearch);
     const ranked: Array<{ item: PublicInventoryItem; rank: number }> = [];
@@ -193,7 +194,8 @@ export function searchOfflinePublicItems(
 
     ranked.sort((a, b) => {
       if (a.rank !== b.rank) return a.rank - b.rank;
-      return (toTimestamp(a.item.createdAt) - toTimestamp(b.item.createdAt)) * sortMultiplier;
+      const diff = (toTimestamp(a.item.createdAt) - toTimestamp(b.item.createdAt)) * sortMultiplier;
+      return diff !== 0 ? diff : a.item.id.localeCompare(b.item.id) * sortMultiplier;
     });
 
     filtered = ranked.map((r) => r.item);
@@ -278,9 +280,10 @@ export function searchOfflineAdminItems(
   };
 
   if (!effectiveSearch || !regex) {
-    filtered = [...filtered].sort(
-      (a, b) => (getSortTime(a) - getSortTime(b)) * sortMultiplier
-    );
+    filtered = [...filtered].sort((a, b) => {
+      const diff = (getSortTime(a) - getSortTime(b)) * sortMultiplier;
+      return diff !== 0 ? diff : a.id.localeCompare(b.id) * sortMultiplier;
+    });
   } else {
     const alphaQuery = toAlpha(effectiveSearch);
     const ranked: Array<{ item: InventoryItem; rank: number }> = [];
@@ -307,7 +310,8 @@ export function searchOfflineAdminItems(
 
     ranked.sort((a, b) => {
       if (a.rank !== b.rank) return a.rank - b.rank;
-      return (getSortTime(a.item) - getSortTime(b.item)) * sortMultiplier;
+      const diff = (getSortTime(a.item) - getSortTime(b.item)) * sortMultiplier;
+      return diff !== 0 ? diff : a.item.id.localeCompare(b.item.id) * sortMultiplier;
     });
 
     filtered = ranked.map((r) => r.item);
