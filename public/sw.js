@@ -384,10 +384,10 @@ self.addEventListener("fetch", (event) => {
   if (url.hostname === "res.cloudinary.com") {
     event.respondWith(
       (async () => {
-        const openedHit = await caches.open(OPENED_IMAGE_CACHE).then((c) => c.match(request));
+        const openedHit = await caches.open(OPENED_IMAGE_CACHE).then((c) => c.match(request, { ignoreVary: true }));
         if (openedHit) return openedHit;
 
-        const imgHit = await caches.open(IMAGE_CACHE).then((c) => c.match(request));
+        const imgHit = await caches.open(IMAGE_CACHE).then((c) => c.match(request, { ignoreVary: true }));
         if (imgHit) return imgHit;
 
         try {

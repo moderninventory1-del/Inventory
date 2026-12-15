@@ -2,7 +2,7 @@
 // src/components/public/ItemCard.tsx
 // Public inventory card — no box location exposed
 
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Tv2 } from "lucide-react";
@@ -27,13 +27,29 @@ function ItemCard({
 }: ItemCardProps) {
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
   const [offlineThumbState, setOfflineThumbState] = useState<{
     checked: boolean;
     url: string | null;
   }>({ checked: false, url: null });
+  const imgLoadedRef = useRef(false);
 
+  const networkThumbUrl = getOptimizedImageUrl(item.frontImage, {
+    width: 400,
+    quality: "auto:eco",
+  });
+
+  // Reset image states if item changes
   useEffect(() => {
-    if (!isOffline && !imgError) return;
+    imgLoadedRef.current = false;
+    setImgLoaded(false);
+    setImgError(false);
+    setRetryCount(0);
+    setOfflineThumbState({ checked: false, url: null });
+  }, [item.id]);
+
+  // Always check local IndexedDB thumbnail on mount for 0ms instant display (both online & offline)
+  useEffect(() => {
     let active = true;
     let cleanup = () => {};
 
@@ -45,7 +61,6 @@ function ItemCard({
       if (thumbRes.url) {
         cleanup = thumbRes.revoke;
         setOfflineThumbState({ checked: true, url: thumbRes.url });
-        setImgError(false);
         return;
       }
 
@@ -57,21 +72,41 @@ function ItemCard({
       cleanup = photoRes.revokeAll;
       const fallback = photoRes.frontDetailUrl || photoRes.frontFullUrl || null;
       setOfflineThumbState({ checked: true, url: fallback });
-      if (fallback) {
-        setImgError(false);
-      }
     });
 
     return () => {
       active = false;
       cleanup();
     };
-  }, [imgError, isOffline, item.id]);
+  }, [item.id]);
 
-  const networkThumbUrl = getOptimizedImageUrl(item.frontImage, {
-    width: 400,
-    quality: "auto:eco",
-  });
+  // Auto-retry failed network image online (short backoff + immediate retry when network reconnects)
+  useEffect(() => {
+    if (!imgError || !networkThumbUrl) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const isOnlineNow = typeof navigator === "undefined" || navigator.onLine;
+
+    if (!isOffline && isOnlineNow && retryCount < 2) {
+      timer = setTimeout(() => {
+        setImgError(false);
+        setImgLoaded(false);
+        setRetryCount((c) => c + 1);
+      }, retryCount === 0 ? 700 : 1800);
+    }
+
+    const handleOnline = () => {
+      setImgError(false);
+      setImgLoaded(false);
+      setRetryCount((c) => c + 1);
+    };
+
+    window.addEventListener("online", handleOnline);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [imgError, isOffline, networkThumbUrl, retryCount]);
 
   const href = isOffline ? `/item-view?id=${encodeURIComponent(item.id)}` : `/item/${item.id}`;
 
@@ -101,7 +136,23 @@ function ItemCard({
             flexShrink: 0,
           }}
         >
-          {isOffline ? (
+          {offlineThumbState.url && (!imgLoaded || isOffline || imgError) ? (
+            // Instant 0ms local IndexedDB thumbnail (no skeleton wait & works offline/online seamlessly)
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={offlineThumbState.url}
+              alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+              decoding="async"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "contain",
+                padding: "16px",
+              }}
+            />
+          ) : imgError || !networkThumbUrl ? (
             !offlineThumbState.checked ? (
               <div
                 className="skeleton"
@@ -109,21 +160,6 @@ function ItemCard({
                   position: "absolute",
                   inset: 0,
                   zIndex: 1,
-                }}
-              />
-            ) : offlineThumbState.url ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={offlineThumbState.url}
-                alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
-                decoding="async"
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  width: "100%",
-                  height: "100%",
-                  objectFit: "contain",
-                  padding: "16px",
                 }}
               />
             ) : (
@@ -142,12 +178,12 @@ function ItemCard({
                 }}
               >
                 <Tv2 size={28} strokeWidth={1.5} />
-                <span>Offline • Tap for details</span>
+                <span>{isOffline ? "Offline • Tap for details" : "Photo unavailable"}</span>
               </div>
             )
           ) : (
             <>
-              {!imgLoaded && !imgError && (
+              {!imgLoaded && (
                 <div
                   className="skeleton"
                   style={{
@@ -157,53 +193,35 @@ function ItemCard({
                   }}
                 />
               )}
-              {imgError ? (
-                <div
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: "6px",
-                    color: "var(--color-text-muted)",
-                    fontSize: "11.5px",
-                    fontWeight: 600,
-                  }}
-                >
-                  <Tv2 size={28} strokeWidth={1.5} />
-                  <span>Photo cached online</span>
-                </div>
-              ) : (
-                <Image
-                  src={networkThumbUrl}
-                  alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
-                  crossOrigin="anonymous"
-                  style={{
-                    objectFit: "contain",
-                    padding: "16px",
-                    opacity: imgLoaded ? 1 : 0,
-                    transition: "opacity 240ms ease-out",
-                  }}
-                  loading={priority ? "eager" : "lazy"}
-                  decoding="async"
-                  priority={priority}
-                  unoptimized
-                  onLoad={() => {
-                    setImgLoaded(true);
-                    if (networkThumbUrl) {
-                      void saveItemThumbnail(item.id, networkThumbUrl);
-                    }
-                  }}
-                  onError={() => {
-                    setImgError(true);
-                    setImgLoaded(true);
-                  }}
-                />
-              )}
+              <Image
+                key={`${item.id}-${retryCount}`}
+                src={networkThumbUrl}
+                alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+                fill
+                sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                style={{
+                  objectFit: "contain",
+                  padding: "16px",
+                  opacity: imgLoaded ? 1 : 0,
+                  transition: "opacity 200ms ease-out",
+                }}
+                loading={priority ? "eager" : "lazy"}
+                decoding="async"
+                priority={priority}
+                unoptimized
+                onLoad={() => {
+                  imgLoadedRef.current = true;
+                  setImgLoaded(true);
+                  setImgError(false);
+                  if (networkThumbUrl) {
+                    void saveItemThumbnail(item.id, networkThumbUrl);
+                  }
+                }}
+                onError={() => {
+                  setImgError(true);
+                  setImgLoaded(false);
+                }}
+              />
             </>
           )}
           {/* Category badge overlay */}

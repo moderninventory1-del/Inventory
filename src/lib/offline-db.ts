@@ -1135,30 +1135,20 @@ export async function ensureInitialTop10Cached(
 // ─── Bounded LRU Card Thumbnails (Capped & Quota-Safe) ─────────────────────
 
 const inFlightThumbSaves = new Set<string>();
+const pendingThumbQueue: Array<{ itemId: string; thumbUrl: string }> = [];
 let activeThumbSaves = 0;
+const MAX_CONCURRENT_THUMB_SAVES_QUEUE = 3;
 
-/**
- * Persists an accessed product card thumbnail into IndexedDB `itemThumbnails`
- * with strict LRU eviction (MAX_THUMBNAILS / MAX_THUMBNAIL_BYTES) and quota-retry protection.
- */
-export async function saveItemThumbnail(
-  itemId: string,
-  thumbUrl: string
-): Promise<void> {
-  if (
-    !isIndexedDBAvailable() ||
-    !itemId ||
-    !thumbUrl ||
-    (typeof navigator !== "undefined" && !navigator.onLine) ||
-    inFlightThumbSaves.has(itemId) ||
-    activeThumbSaves >= MAX_CONCURRENT_THUMB_SAVES
-  ) {
-    return;
-  }
+async function processThumbnailQueue(): Promise<void> {
+  if (activeThumbSaves >= MAX_CONCURRENT_THUMB_SAVES_QUEUE) return;
+  const next = pendingThumbQueue.shift();
+  if (!next) return;
 
-  inFlightThumbSaves.add(itemId);
+  const { itemId, thumbUrl } = next;
   activeThumbSaves += 1;
   try {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
     const db = await openOfflineDb();
     const readTx = db.transaction("itemThumbnails", "readonly");
     const existing = (await idbRequest(
@@ -1193,7 +1183,33 @@ export async function saveItemThumbnail(
   } finally {
     activeThumbSaves = Math.max(0, activeThumbSaves - 1);
     inFlightThumbSaves.delete(itemId);
+    if (pendingThumbQueue.length > 0) {
+      void processThumbnailQueue();
+    }
   }
+}
+
+/**
+ * Persists an accessed product card thumbnail into IndexedDB `itemThumbnails`
+ * using a bounded FIFO queue + LRU eviction (MAX_THUMBNAILS / MAX_THUMBNAIL_BYTES) and quota-retry protection.
+ */
+export async function saveItemThumbnail(
+  itemId: string,
+  thumbUrl: string
+): Promise<void> {
+  if (
+    !isIndexedDBAvailable() ||
+    !itemId ||
+    !thumbUrl ||
+    (typeof navigator !== "undefined" && !navigator.onLine) ||
+    inFlightThumbSaves.has(itemId)
+  ) {
+    return;
+  }
+
+  inFlightThumbSaves.add(itemId);
+  pendingThumbQueue.push({ itemId, thumbUrl });
+  void processThumbnailQueue();
 }
 
 /**
