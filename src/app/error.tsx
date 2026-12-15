@@ -2,9 +2,11 @@
 // src/app/error.tsx
 // Global error boundary for the application
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, RotateCcw, ArrowLeft } from "lucide-react";
+
+const AUTO_RECOVER_KEY = "app_auto_recover_ts";
 
 export default function GlobalError({
   error,
@@ -13,8 +15,18 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [isRecovering, setIsRecovering] = useState(false);
+
   useEffect(() => {
     console.error("Global application error:", error);
+    try {
+      const last = Number(sessionStorage.getItem(AUTO_RECOVER_KEY) || "0");
+      if (!last || Date.now() - last > 10_000) {
+        sessionStorage.setItem(AUTO_RECOVER_KEY, String(Date.now()));
+        setIsRecovering(true);
+        window.location.reload();
+      }
+    } catch {}
   }, [error]);
 
   return (
@@ -68,7 +80,7 @@ export default function GlobalError({
               margin: 0,
             }}
           >
-            Something went wrong
+            {isRecovering ? "Refreshing page…" : "Something went wrong"}
           </h2>
           <p
             style={{
@@ -78,14 +90,22 @@ export default function GlobalError({
               lineHeight: 1.5,
             }}
           >
-            A momentary connection error occurred. Please try again.
+            {isRecovering
+              ? "Restoring your view right where you left off."
+              : "A momentary connection error occurred. Please try again."}
           </p>
         </div>
 
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center", marginTop: "8px" }}>
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => {
+              try {
+                window.location.reload();
+              } catch {
+                reset();
+              }
+            }}
             className="btn-primary"
             style={{
               display: "inline-flex",

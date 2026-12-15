@@ -327,6 +327,42 @@ export function OfflineSyncProvider({ children }: { children: ReactNode }) {
     };
   }, [syncAdminNow, syncPublicNow]);
 
+  // Auto-recover in place from ChunkLoadError / stale deployment script errors without losing URL/scroll
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const tryAutoReload = (msg: string) => {
+      if (
+        msg.includes("ChunkLoadError") ||
+        msg.includes("Loading chunk") ||
+        msg.includes("Failed to fetch dynamically imported module")
+      ) {
+        try {
+          const last = Number(sessionStorage.getItem("app_auto_recover_ts") || "0");
+          if (!last || Date.now() - last > 10_000) {
+            sessionStorage.setItem("app_auto_recover_ts", String(Date.now()));
+            window.location.reload();
+          }
+        } catch {}
+      }
+    };
+
+    const handleError = (e: ErrorEvent) => {
+      tryAutoReload(String(e?.message || e?.error?.message || ""));
+    };
+    const handleRejection = (e: PromiseRejectionEvent) => {
+      const reason = e?.reason as { message?: string; name?: string } | undefined;
+      tryAutoReload(String(reason?.message || reason?.name || e?.reason || ""));
+    };
+
+    window.addEventListener("error", handleError);
+    window.addEventListener("unhandledrejection", handleRejection);
+    return () => {
+      window.removeEventListener("error", handleError);
+      window.removeEventListener("unhandledrejection", handleRejection);
+    };
+  }, []);
+
   const isAdminOfflineLike = !isOnline;
   const isPublicOfflineLike = !isOnline;
 

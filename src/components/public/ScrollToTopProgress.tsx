@@ -72,6 +72,19 @@ export default function ScrollToTopProgress({ isAdmin = false }: ScrollToTopProg
   }, [circumference]);
 
   const scrollToTop = () => {
+    if (typeof window === "undefined") return;
+    const currentY = window.scrollY || document.documentElement.scrollTop;
+    if (currentY > 2400) {
+      // Jump past off-screen cards first so smooth scroll doesn't force hundreds of image decodes/repaints
+      const prevBehavior = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = "auto";
+      window.scrollTo({ top: 1200, behavior: "instant" });
+      requestAnimationFrame(() => {
+        document.documentElement.style.scrollBehavior = prevBehavior;
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      return;
+    }
     window.scrollTo({
       top: 0,
       behavior: "smooth",

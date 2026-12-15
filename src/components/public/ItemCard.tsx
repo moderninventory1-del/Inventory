@@ -116,6 +116,7 @@ function ItemCard({
               <img
                 src={offlineThumbState.url}
                 alt={`${item.brand?.name || "Unknown"} ${item.modelNumber}`}
+                decoding="async"
                 style={{
                   position: "absolute",
                   inset: 0,
@@ -188,6 +189,7 @@ function ItemCard({
                     transition: "opacity 240ms ease-out",
                   }}
                   loading={priority ? "eager" : "lazy"}
+                  decoding="async"
                   priority={priority}
                   unoptimized
                   onLoad={() => {

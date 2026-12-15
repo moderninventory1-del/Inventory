@@ -7,7 +7,7 @@ import AdminItemCard from "./AdminItemCard";
 import AdminItemCardSkeleton from "./AdminItemCardSkeleton";
 import type { InventoryItem, PaginatedResponse } from "@/types";
 import { Loader2, PackageSearch, RotateCcw, AlertCircle } from "lucide-react";
-import { getScrollCache, saveScrollCache, clearScrollCache } from "@/lib/scroll-cache";
+import { getScrollCache, saveScrollCache, saveScrollPositionOnly, clearScrollCache } from "@/lib/scroll-cache";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
@@ -86,10 +86,9 @@ export default function AdminInventoryGrid({
     const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
     if (
       activeFiltersKey === initialFiltersKey &&
-      initialData.items.length > 0 &&
       cached?.items &&
       cached.items.length > 0 &&
-      cached.items[0]?.id === initialData.items[0]?.id
+      (initialData.items.length === 0 || cached.items[0]?.id === initialData.items[0]?.id)
     ) {
       return cached.items;
     }
@@ -100,10 +99,9 @@ export default function AdminInventoryGrid({
     const cached = getScrollCache<InventoryItem>(ADMIN_STORAGE_KEY, activeFiltersKey);
     if (
       activeFiltersKey === initialFiltersKey &&
-      initialData.items.length > 0 &&
       cached?.items &&
       cached.items.length > 0 &&
-      cached.items[0]?.id === initialData.items[0]?.id
+      (initialData.items.length === 0 || cached.items[0]?.id === initialData.items[0]?.id)
     ) {
       return cached.cursor;
     }
@@ -163,13 +161,14 @@ export default function AdminInventoryGrid({
     isRestoredRef.current = true;
     const prevBehavior = document.documentElement.style.scrollBehavior;
     document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo({ top: targetY, behavior: "instant" });
     const rafId = requestAnimationFrame(() => {
       window.scrollTo({ top: targetY, behavior: "instant" });
     });
     const timer = setTimeout(() => {
       window.scrollTo({ top: targetY, behavior: "instant" });
       document.documentElement.style.scrollBehavior = prevBehavior;
-    }, 120);
+    }, 140);
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(timer);
@@ -253,6 +252,10 @@ export default function AdminInventoryGrid({
         setTotalCount(localResult.total);
       }
       setFilterError(false);
+
+      if (cached && cached.scrollY > 0 && Math.abs(window.scrollY - cached.scrollY) > 100) {
+        restoreScrollPosition(cached.scrollY);
+      }
     }
 
     hydrateAdminOfflineDb();
@@ -421,7 +424,7 @@ export default function AdminInventoryGrid({
     syncAdminNow,
   ]);
 
-  // Debounced scroll listener to continuously save position for Back navigation
+  // Lightweight scroll listener + pagehide/click save for exact Back navigation restoration
   useEffect(() => {
     if (isFiltering || filterError) return;
 
@@ -430,22 +433,31 @@ export default function AdminInventoryGrid({
       if (window.scrollY === 0 && isRestoredRef.current) {
         return;
       }
+      if (window.scrollY > 5) {
+        isRestoredRef.current = false;
+      }
       clearTimeout(timer);
       timer = setTimeout(() => {
-        saveScrollCache(
-          ADMIN_STORAGE_KEY,
-          activeFiltersKey,
-          itemsRef.current,
-          cursorRef.current,
-          window.scrollY
-        );
-      }, 150);
+        saveScrollPositionOnly(ADMIN_STORAGE_KEY, activeFiltersKey, window.scrollY);
+      }, 80);
+    };
+
+    const handlePageHide = () => {
+      saveScrollCache(
+        ADMIN_STORAGE_KEY,
+        activeFiltersKey,
+        itemsRef.current,
+        cursorRef.current,
+        window.scrollY
+      );
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pagehide", handlePageHide);
     };
   }, [activeFiltersKey, isFiltering, filterError]);
 
@@ -692,7 +704,17 @@ export default function AdminInventoryGrid({
   }
 
   return (
-    <div>
+    <div
+      onClickCapture={() => {
+        saveScrollCache(
+          ADMIN_STORAGE_KEY,
+          activeFiltersKey,
+          itemsRef.current,
+          cursorRef.current,
+          window.scrollY
+        );
+      }}
+    >
       {/* Card grid */}
       <div
         style={{

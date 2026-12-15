@@ -457,8 +457,7 @@ h6 {
 }
 
 .inventory-card-item {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 360px;
+  contain: layout style;
 }
 
 @keyframes fadeIn {

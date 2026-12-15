@@ -8,7 +8,7 @@ import ItemCard from "./ItemCard";
 import ItemCardSkeleton from "./ItemCardSkeleton";
 import type { PublicInventoryItem, PaginatedResponse } from "@/types";
 import { Loader2, PackageSearch, RotateCcw, AlertCircle } from "lucide-react";
-import { getScrollCache, saveScrollCache } from "@/lib/scroll-cache";
+import { getScrollCache, saveScrollCache, saveScrollPositionOnly } from "@/lib/scroll-cache";
 import { useInventoryFilter } from "@/components/shared/InventoryFilterContext";
 import { useOfflineSync } from "@/components/shared/OfflineSyncProvider";
 import {
@@ -88,10 +88,9 @@ export default function InventoryGrid({
     const cached = getScrollCache<PublicInventoryItem>(STORAGE_KEY, activeFiltersKey);
     if (
       activeFiltersKey === initialFiltersKey &&
-      initialData.items.length > 0 &&
       cached?.items &&
       cached.items.length > 0 &&
-      cached.items[0]?.id === initialData.items[0]?.id
+      (initialData.items.length === 0 || cached.items[0]?.id === initialData.items[0]?.id)
     ) {
       return cached.items;
     }
@@ -102,10 +101,9 @@ export default function InventoryGrid({
     const cached = getScrollCache<PublicInventoryItem>(STORAGE_KEY, activeFiltersKey);
     if (
       activeFiltersKey === initialFiltersKey &&
-      initialData.items.length > 0 &&
       cached?.items &&
       cached.items.length > 0 &&
-      cached.items[0]?.id === initialData.items[0]?.id
+      (initialData.items.length === 0 || cached.items[0]?.id === initialData.items[0]?.id)
     ) {
       return cached.cursor;
     }
@@ -163,15 +161,16 @@ export default function InventoryGrid({
   const restoreScrollPosition = useCallback((targetY: number) => {
     if (targetY <= 0) return () => {};
     isRestoredRef.current = true;
-    const prevBehavior = document.documentElement.style.scrollBehavior;
+      const prevBehavior = document.documentElement.style.scrollBehavior;
     document.documentElement.style.scrollBehavior = "auto";
+    window.scrollTo({ top: targetY, behavior: "instant" });
     const rafId = requestAnimationFrame(() => {
       window.scrollTo({ top: targetY, behavior: "instant" });
     });
     const timer = setTimeout(() => {
       window.scrollTo({ top: targetY, behavior: "instant" });
       document.documentElement.style.scrollBehavior = prevBehavior;
-    }, 120);
+    }, 140);
     return () => {
       cancelAnimationFrame(rafId);
       clearTimeout(timer);
@@ -240,6 +239,11 @@ export default function InventoryGrid({
         setTotalCount(localResult.total);
       }
       setFilterError(false);
+
+      // If returning from item view and current scroll is not yet at cached.scrollY, restore it
+      if (cached && cached.scrollY > 0 && Math.abs(window.scrollY - cached.scrollY) > 100) {
+        restoreScrollPosition(cached.scrollY);
+      }
     }
 
     hydrateFromOfflineDb();
@@ -401,7 +405,7 @@ export default function InventoryGrid({
     syncPublicNow,
   ]);
 
-  // Debounced scroll listener to continuously save position for Back navigation
+  // Lightweight scroll listener + pagehide/click save for exact Back navigation restoration
   useEffect(() => {
     if (isFiltering || filterError) return;
 
@@ -410,22 +414,31 @@ export default function InventoryGrid({
       if (window.scrollY === 0 && isRestoredRef.current) {
         return;
       }
+      if (window.scrollY > 5) {
+        isRestoredRef.current = false;
+      }
       clearTimeout(timer);
       timer = setTimeout(() => {
-        saveScrollCache(
-          STORAGE_KEY,
-          activeFiltersKey,
-          itemsRef.current,
-          cursorRef.current,
-          window.scrollY
-        );
-      }, 150);
+        saveScrollPositionOnly(STORAGE_KEY, activeFiltersKey, window.scrollY);
+      }, 80);
+    };
+
+    const handlePageHide = () => {
+      saveScrollCache(
+        STORAGE_KEY,
+        activeFiltersKey,
+        itemsRef.current,
+        cursorRef.current,
+        window.scrollY
+      );
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
       clearTimeout(timer);
       window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("pagehide", handlePageHide);
     };
   }, [activeFiltersKey, isFiltering, filterError]);
 
@@ -663,7 +676,17 @@ export default function InventoryGrid({
   }
 
   return (
-    <div>
+    <div
+      onClickCapture={() => {
+        saveScrollCache(
+          STORAGE_KEY,
+          activeFiltersKey,
+          itemsRef.current,
+          cursorRef.current,
+          window.scrollY
+        );
+      }}
+    >
       {/* Grid */}
       <div
         style={{

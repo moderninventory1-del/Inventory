@@ -2,9 +2,11 @@
 // src/app/(admin)/admin/error.tsx
 // Polished error boundary for Admin dashboard & inventory
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, RotateCcw, ArrowLeft } from "lucide-react";
+
+const AUTO_RECOVER_KEY = "admin_auto_recover_ts";
 
 export default function AdminError({
   error,
@@ -13,8 +15,18 @@ export default function AdminError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const [isRecovering, setIsRecovering] = useState(false);
+
   useEffect(() => {
     console.error("Admin dashboard error caught by boundary:", error);
+    try {
+      const last = Number(sessionStorage.getItem(AUTO_RECOVER_KEY) || "0");
+      if (!last || Date.now() - last > 10_000) {
+        sessionStorage.setItem(AUTO_RECOVER_KEY, String(Date.now()));
+        setIsRecovering(true);
+        window.location.reload();
+      }
+    } catch {}
   }, [error]);
 
   return (
@@ -68,7 +80,7 @@ export default function AdminError({
               margin: 0,
             }}
           >
-            Unable to load dashboard
+            {isRecovering ? "Refreshing page…" : "Unable to load dashboard"}
           </h2>
           <p
             style={{
@@ -78,14 +90,22 @@ export default function AdminError({
               lineHeight: 1.5,
             }}
           >
-            The database connection is momentarily busy. Please try again.
+            {isRecovering
+              ? "Restoring your view right where you left off."
+              : "The database connection is momentarily busy. Please try again."}
           </p>
         </div>
 
         <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center", marginTop: "8px" }}>
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => {
+              try {
+                window.location.reload();
+              } catch {
+                reset();
+              }
+            }}
             className="btn-primary"
             style={{
               display: "inline-flex",

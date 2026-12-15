@@ -11,7 +11,7 @@ export interface InventoryScrollCache<T> {
   total?: number;
 }
 
-const MAX_FALLBACK_CACHED_ITEMS = 30;
+const MAX_FALLBACK_CACHED_ITEMS = 300;
 
 export function getScrollCache<T>(
   storageKey: string,
@@ -27,8 +27,20 @@ export function getScrollCache<T>(
       data.cacheKey === currentKey &&
       (data.loadedCount > 0 || (Array.isArray(data.items) && data.items.length > 0))
     ) {
+      let latestScrollY = data.scrollY || 0;
+      try {
+        const yRaw = sessionStorage.getItem(`${storageKey}_y`);
+        if (yRaw) {
+          const parsedY = JSON.parse(yRaw) as { cacheKey?: string; scrollY?: number };
+          if (parsedY?.cacheKey === currentKey && typeof parsedY.scrollY === "number") {
+            latestScrollY = parsedY.scrollY;
+          }
+        }
+      } catch {}
+
       return {
         ...data,
+        scrollY: latestScrollY,
         loadedCount:
           data.loadedCount || (Array.isArray(data.items) ? data.items.length : 0),
       };
@@ -37,6 +49,20 @@ export function getScrollCache<T>(
     // If parsing fails or storage restricted
   }
   return null;
+}
+
+export function saveScrollPositionOnly(
+  storageKey: string,
+  cacheKey: string,
+  scrollY: number
+) {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(
+      `${storageKey}_y`,
+      JSON.stringify({ cacheKey, scrollY: Math.max(0, Math.round(scrollY)) })
+    );
+  } catch {}
 }
 
 export function saveScrollCache<T extends { id?: string }>(
@@ -48,20 +74,34 @@ export function saveScrollCache<T extends { id?: string }>(
   total?: number
 ) {
   if (typeof window === "undefined") return;
+  const roundedY = Math.max(0, Math.round(scrollY));
+  saveScrollPositionOnly(storageKey, cacheKey, roundedY);
   try {
     const data: InventoryScrollCache<T> = {
       cacheKey,
       loadedCount: items.length,
       firstItemId: items[0]?.id,
-      // Only store a small fallback slice for non-IndexedDB initial render; IndexedDB handles full lists
       ...(items.length <= MAX_FALLBACK_CACHED_ITEMS ? { items } : {}),
       cursor,
-      scrollY: Math.max(0, Math.round(scrollY)),
+      scrollY: roundedY,
       ...(typeof total === "number" ? { total } : {}),
     };
     sessionStorage.setItem(storageKey, JSON.stringify(data));
   } catch {
-    // Silently ignore quota exceeded errors
+    // If items exceeded quota, still keep lightweight metadata without items
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({
+          cacheKey,
+          loadedCount: items.length,
+          firstItemId: items[0]?.id,
+          cursor,
+          scrollY: roundedY,
+          ...(typeof total === "number" ? { total } : {}),
+        })
+      );
+    } catch {}
   }
 }
 
@@ -69,6 +109,7 @@ export function clearScrollCache(storageKey: string) {
   if (typeof window === "undefined") return;
   try {
     sessionStorage.removeItem(storageKey);
+    sessionStorage.removeItem(`${storageKey}_y`);
   } catch {}
 }
 
